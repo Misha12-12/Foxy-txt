@@ -1,4 +1,4 @@
-package com.fazlerabbi.silicon;
+package com.fazlerabbi.foxy_txt;
 
 import android.Manifest;
 import android.app.Activity;

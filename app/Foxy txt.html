@@ -1,0 +1,3573 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foxy txt</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #e9e9e4; touch-action: manipulation; }
+
+  #bar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    padding: 8px 12px; background: #fff; border-bottom: 1px solid #ccc;
+    transition: opacity .15s;
+  }
+  #bar button, #bar select, #bar input {
+    font: 13px system-ui; padding: 4px 8px; border: 1px solid #bbb;
+    border-radius: 4px; background: #fafafa; cursor: pointer;
+    touch-action: manipulation;
+  }
+  #bar button:hover { background: #eee; }
+  #docTitle { width: 160px; font-weight: 600; }
+  #color { padding: 1px; width: 34px; height: 28px; }
+  #btnPass.active {
+    background: #e8f6ec; border-color: #3faa5c;
+    color: #1e7a3c; font-weight: 600;
+  }
+
+  /* ПОИСК */
+  #findBox { display: flex; gap: 4px; align-items: center; }
+  #findText { width: 150px; }
+  #findCount { font: 12px system-ui; color: #555; min-width: 54px; text-align: center; }
+  mark.findhl { background: #ffe27a; color: inherit; }
+  mark.findhl.cur { background: #ff9a3c; outline: 2px solid #e07b00; }
+
+  /* СТРАНИЦЫ КАК В WORD: листы А4 с промежутками и номерами */
+  #pagesWrap { position: relative; width: 794px; margin: 24px auto 60px; }
+  .sheet {
+    position: relative; background: #fff;
+    box-shadow: 0 2px 14px rgba(0,0,0,.18); border-radius: 6px;
+  }
+  .pdoc {
+    position: relative; z-index: 2; /* текст НАД медиа */
+    height: 1123px; overflow: hidden; /* фиксированный лист А4, лишнее уходит на следующий */
+    padding: 60px 70px; outline: none;
+    font-size: 11pt; line-height: 1.55; /* размер по умолчанию — 11 */
+  }
+  .pdoc:empty::before { content: attr(data-ph); color: #999; }
+
+  /* ССЫЛКИ КАК В PDF */
+  .pdoc a { color: #0563c1; text-decoration: underline; cursor: pointer; }
+
+  /* ТАБЛИЦЫ: всегда в пределах листа */
+  .pdoc table {
+    border-collapse: collapse;
+    max-width: 100%;       /* таблица не шире листа */
+    margin: 8px 0;
+    font: inherit;
+  }
+  .pdoc table td, .pdoc table th {
+    border: 1px solid #444;
+    padding: 3px 8px;
+    vertical-align: top;
+    overflow-wrap: anywhere;  /* длинные слова переносятся, ячейки не растягивают таблицу */
+    word-break: break-word;
+  }
+  .pdoc table tr:first-child td, .pdoc table th {
+    font-weight: 700;
+    text-align: center;
+    background: #f0f0f0;      /* первая строка — как заголовок */
+  }
+  .pdoc table caption {
+    caption-side: top;
+    text-align: center;
+    padding: 0 0 4px;
+    font-style: italic;
+    color: #555;
+  }
+
+  .player {
+    position: absolute; inset: 0; z-index: 1; /* фото, видео и звук ПОД текстом */
+    pointer-events: none; overflow: hidden;
+    user-select: none; -webkit-user-select: none;
+  }
+  .pgap {
+    height: 30px; line-height: 30px; text-align: center;
+    color: #98a0a8; font: 12px system-ui;
+    user-select: none; -webkit-user-select: none;
+  }
+  .ph {
+    position: absolute; pointer-events: auto; cursor: move; touch-action: none;
+    background: transparent; /* контейнер прозрачный — фон картинки виден сквозь него */
+  }
+  /* ИСПРАВЛЕНО: убран background: #000 — прозрачный фон PNG/WebP больше не красится в чёрный.
+     Чёрная подложка оставлена только у видео (там она нужна). */
+  .ph img { width: 100%; height: 100%; display: block; }
+  .ph video { width: 100%; height: 100%; display: block; background: #000; }
+  .ph.sel { outline: 2px solid #4a90d9; }
+
+  .ph.aud { cursor: move; }
+  .audtile {
+    position: relative; overflow: hidden;
+    width: 100%; height: 100%; border-radius: 12px;
+    background: linear-gradient(135deg, #7b5cd6, #4a90d9);
+    color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.25);
+  }
+  .audtile span { font-size: 34px; line-height: 1; }
+  .audtile em {
+    position: relative; z-index: 1;
+    font: 11px system-ui; font-style: normal; max-width: 90%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    opacity: .9;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+  }
+  /* обложка: заполняет плашку целиком */
+  .audtile .audcov {
+    position: absolute; inset: 0; z-index: 0;
+    background-size: cover; background-position: center;
+  }
+  .ph.aud.playing .audtile span { animation: pulse 1s infinite; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+  }
+  /* звук с обложкой играет: пульсирующий контур вместо ноты */
+  .ph.aud.playing .audtile.cov::after {
+    content: '';
+    position: absolute; inset: 3px; border-radius: 9px;
+    border: 2px solid rgba(255,255,255,.95);
+    box-shadow: 0 0 0 3px rgba(255,255,255,.22), 0 0 18px 4px rgba(122,92,214,.6);
+    animation: covring 1.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes covring {
+    0%, 100% { opacity: .35; transform: scale(1); }
+    50% { opacity: 1; transform: scale(.94); }
+  }
+
+  .cr {
+    position: absolute; width: 15px; height: 15px; z-index: 3;
+    background: #4a90d9; border: 2px solid #fff; border-radius: 50%;
+    display: none; touch-action: none;
+  }
+  .ph.sel .cr { display: block; }
+  .cr[data-c="0"], .cr[data-c="2"] { cursor: nwse-resize; }
+  .cr[data-c="1"], .cr[data-c="3"] { cursor: nesw-resize; }
+  .cr[data-c="0"] { left: -8px;   top: -8px; }
+  .cr[data-c="1"] { right: -8px;  top: -8px; }
+  .cr[data-c="2"] { right: -8px;  bottom: -8px; }
+  .cr[data-c="3"] { left: -8px;   bottom: -8px; }
+  .rot {
+    position: absolute; top: -34px; left: 50%; margin-left: -9px;
+    width: 18px; height: 18px; z-index: 3;
+    background: #f5a623; border: 2px solid #fff; border-radius: 50%;
+    cursor: grab; display: none; touch-action: none;
+  }
+  .rot::after {
+    content: ''; position: absolute; left: 50%; top: 18px; width: 2px;
+    height: 16px; margin-left: -1px; background: #f5a623;
+  }
+  .ph.sel .rot { display: block; }
+
+  .playov {
+    position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .playov span {
+    width: 54px; height: 54px; border-radius: 50%;
+    background: rgba(0,0,0,.55); color: #fff; font-size: 26px;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid rgba(255,255,255,.8);
+  }
+  .ph.playing .playov { display: none; }
+
+  #hud { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+  .toolbar {
+    position: absolute; display: flex; gap: 6px; padding: 4px 6px;
+    background: #fff; border: 1px solid #bbb; border-radius: 22px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    transform: translate(-50%, -100%);
+    touch-action: none;
+  }
+  .tb {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; background: #fafafa; border: 1px solid #ccc;
+    user-select: none; -webkit-user-select: none;
+  }
+  .tb[data-t="del"]  { background: #d64545; color: #fff; border-color: #d64545; }
+  .tb[data-t="done"] { background: #3faa5c; color: #fff; border-color: #3faa5c; }
+
+  #angleTip {
+    position: fixed; display: none; z-index: 50; pointer-events: none;
+    background: #333; color: #fff; font: 12px system-ui;
+    padding: 2px 8px; border-radius: 4px;
+  }
+
+  body.lock .pdoc {
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  body.lock #bar { pointer-events: none; opacity: .45; }
+  body.lock { touch-action: none; overscroll-behavior: contain; }
+
+  /* ПОДСКАЗКА ПРИ ПЕРЕТАСКИВАНИИ ФАЙЛОВ С КОМПЬЮТЕРА */
+  body.dragover::after {
+    content: 'Бросьте файл на страницу';
+    position: fixed; inset: 12px; z-index: 90;
+    display: flex; align-items: center; justify-content: center;
+    border: 3px dashed #4a90d9; border-radius: 12px;
+    background: rgba(74, 144, 217, .12);
+    color: #1e5aa8; font: 20px system-ui; font-weight: 600;
+    pointer-events: none;
+  }
+
+  /* РЕЖИМ ПРОСМОТРА (поиск остаётся доступен) */
+  body.viewmode #bar > :not(#btnView):not(#btnEdit):not(#findBox) { display: none; }
+  body.viewmode .pdoc { user-select: none; -webkit-user-select: none; }
+  body.viewmode .ph { cursor: pointer; }
+  #btnEdit { background: #e8f0fe; border-color: #4a90d9;
+    color: #1e5aa8; font-weight: 600; }
+  body:not(.viewmode) #btnEdit { display: none; }
+
+  /* МОДАЛЬНОЕ ОКНО ПАРОЛЯ */
+  #passModal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45);
+  }
+  #passModal.hidden { display: none; }
+  .mbox {
+    background: #fff; border-radius: 12px; padding: 18px 20px;
+    width: min(340px, 92vw); box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    font: 14px system-ui;
+  }
+  .mbox h3 { margin: 0 0 6px; font-size: 16px; }
+  .mnote { margin: 0 0 12px; color: #555; font-size: 12.5px; line-height: 1.4; }
+  .mbox input[type="password"] {
+    width: 100%; padding: 8px 10px; margin-bottom: 8px;
+    border: 1px solid #bbb; border-radius: 6px; font: 14px system-ui;
+  }
+  .perr { color: #d64545; font-size: 12.5px; min-height: 16px; margin-bottom: 6px; }
+  .mrow { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mrow button {
+    padding: 7px 12px; border: 1px solid #bbb; border-radius: 6px;
+    background: #fafafa; cursor: pointer; font: 13px system-ui;
+  }
+  .mrow button:hover { background: #eee; }
+  #passOk { background: #3faa5c !important; color: #fff; border-color: #3faa5c !important; }
+  #passClear { background: #fff5f5 !important; color: #b03030; border-color: #d9a0a0 !important; }
+
+  /* МОДАЛЬНОЕ ОКНО УДАЛЕНИЯ ШРИФТОВ */
+  #fontModal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45);
+  }
+  #fontModal.hidden { display: none; }
+  .fbox {
+    background: #fff; border-radius: 12px; padding: 18px 20px;
+    width: min(340px, 92vw); box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    font: 14px system-ui;
+  }
+  .fbox h3 { margin: 0 0 10px; font-size: 16px; }
+  .flist {
+    max-height: 260px; overflow-y: auto; margin-bottom: 12px;
+    border: 1px solid #ddd; border-radius: 8px; padding: 4px 8px;
+  }
+  .flist label {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 4px; cursor: pointer; border-radius: 6px;
+  }
+  .flist label:hover { background: #f4f4f4; }
+  .flist input { width: 16px; height: 16px; accent-color: #d64545; }
+  .fnote { margin: 0 0 10px; color: #555; font-size: 12.5px; line-height: 1.4; }
+  .frow { display: flex; gap: 8px; }
+  .frow button {
+    padding: 7px 12px; border: 1px solid #bbb; border-radius: 6px;
+    background: #fafafa; cursor: pointer; font: 13px system-ui;
+  }
+  .frow button:hover { background: #eee; }
+  #fontDelOk { background: #d64545 !important; color: #fff; border-color: #d64545 !important; }
+
+  /* МОБИЛЬНАЯ ВЕРСИЯ: крупная панель на всю ширину */
+  @media (max-width: 830px) {
+    #bar { padding: 6px 8px; gap: 5px; }
+    #bar button, #bar select, #bar input {
+      font-size: 15px; padding: 8px 10px;
+    }
+    #docTitle { width: 120px; }
+    #color { width: 40px; height: 34px; }
+    #findText { width: 110px; }
+    #pagesWrap { margin: 10px auto 40px; }
+  }
+
+  /* МОДАЛЬНОЕ ОКНО ТАБЛИЦЫ */
+  #tblModal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45);
+  }
+  #tblModal.hidden { display: none; }
+  #tblModal .tfield {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; margin-bottom: 8px; font: 14px system-ui;
+  }
+  #tblModal .tfield input {
+    width: 90px; padding: 7px 10px;
+    border: 1px solid #bbb; border-radius: 6px; font: 14px system-ui;
+  }
+  #tblOk { background: #3faa5c !important; color: #fff; border-color: #3faa5c !important; }
+
+  /* ГЛАВНОЕ МЕНЮ */
+  #menu.hidden, #editor.hidden { display: none; }
+  #menu { min-height: 100vh; padding-bottom: 96px; }
+  .mtop { position: sticky; top: 0; z-index: 10; background: #fff; padding: 14px 16px 10px; border-bottom: 1px solid #ddd; }
+  .mtitle { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+  .mrow2 { display: flex; gap: 8px; }
+  .mrow2 input { flex: 1; min-width: 0; font: 14px system-ui; padding: 9px 14px; border: 1px solid #ccc; border-radius: 22px; background: #f4f4f2; outline: none; }
+  .mrow2 button { font: 14px system-ui; padding: 8px 14px; border: 1px solid #bbb; border-radius: 22px; background: #fafafa; cursor: pointer; }
+  .mrow2 button:hover { background: #eee; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; padding: 18px 16px; max-width: 1100px; margin: 0 auto; }
+  .ncard { position: relative; cursor: pointer; }
+  .ncard .cover {
+    position: relative;
+    height: 205px; border-radius: 10px; overflow: hidden; background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,.16); border: 1px solid #e4e4e0;
+  }
+  .ncard .cover::after { content: ''; position: absolute; inset: 0; border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.04); pointer-events: none; }
+  .ncard .prevpage {
+    width: 794px; min-height: 1123px; padding: 60px 70px; background: #fff;
+    font-size: 11pt; line-height: 1.55;
+    transform-origin: 0 0; overflow-wrap: anywhere;
+    pointer-events: none; user-select: none; -webkit-user-select: none;
+  }
+  .ncard .prevpage table { border-collapse: collapse; font: inherit; }
+  .ncard .prevpage table td, .ncard .prevpage table th { border: 1px solid #444; padding: 2px 6px; }
+  .ncard .prevlayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .ncard .pv-ph { position: absolute; overflow: hidden; }
+  .ncard .pv-ph img { width: 100%; height: 100%; display: block; }
+  .ncard .pv-ph video { width: 100%; height: 100%; display: block; background: #000; }
+  .ncard .pv-vidov { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 26px; text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
+  .ncard .pv-aud { border-radius: 12px; background: linear-gradient(135deg, #7b5cd6, #4a90d9);
+    color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+  .ncard .pv-aud span { font-size: 22px; line-height: 1; }
+  .ncard .pv-aud em { font: 10px system-ui; font-style: normal; max-width: 90%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .9;
+    text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .ncard:hover .cover { box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+  .cdel { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%;
+    border: none; background: rgba(0,0,0,.45); color: #fff; font-size: 13px; line-height: 1;
+    cursor: pointer; display: none; }
+  .ncard:hover .cdel { display: block; }
+  @media (hover: none) { .cdel { display: block; opacity: .55; } }
+  .cname { margin-top: 8px; font: 13.5px system-ui; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cdate { font: 12px system-ui; color: #8a8a86; margin-top: 2px; }
+  .empty { grid-column: 1 / -1; color: #8a8a86; font: 14px system-ui; text-align: center; padding: 40px 0; }
+  .fab { position: fixed; right: 20px; bottom: 20px; width: 60px; height: 60px; border-radius: 50%;
+    border: none; background: #f5a623; color: #fff; font-size: 30px; line-height: 1;
+    cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); z-index: 20; }
+  .fab:hover { background: #e09612; }
+  #btnMenu { background: #fff3e0; border-color: #f5a623; color: #8a5b00; font-weight: 600; }
+  #busy { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center;
+    justify-content: center; background: rgba(255,255,255,.6); }
+  #busy.hidden { display: none; }
+  #busy .spin { width: 42px; height: 42px; border: 4px solid #ddd; border-top-color: #f5a623;
+    border-radius: 50%; animation: bspin 1s linear infinite; }
+  @keyframes bspin { to { transform: rotate(360deg); } }
+  #saveInd { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: #2f7d44; color: #fff; font: 13px system-ui; padding: 8px 16px; border-radius: 20px;
+    opacity: 0; pointer-events: none; z-index: 210; transition: opacity .3s; }
+  #saveInd.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="mtop">
+    <div class="mtitle">🦊 Foxy txt</div>
+    <div class="mrow2">
+      <input id="menuSearch" placeholder="Поиск документов…">
+      <button id="menuImport" title="Импортировать файл .fox с устройства">📂 .fox</button>
+    </div>
+  </div>
+  <div id="grid"></div>
+  <button id="btnNew" class="fab" title="Создать новый документ">+</button>
+</div>
+
+<div id="editor" class="hidden">
+<div id="bar">
+  <button id="btnMenu" title="В главное меню">← Меню</button>
+  <input id="docTitle" value="document" title="Имя документа">
+  <select id="font" title="Шрифт" style="font-family: Arial;">
+    <option value="Arial" style="font-family: Arial;">Arial</option>
+    <option value="Arial Black" style="font-family: 'Arial Black';">Arial Black</option>
+    <option value="Verdana" style="font-family: Verdana;">Verdana</option>
+    <option value="Tahoma" style="font-family: Tahoma;">Tahoma</option>
+    <option value="Trebuchet MS" style="font-family: 'Trebuchet MS';">Trebuchet MS</option>
+    <option value="Segoe UI" style="font-family: 'Segoe UI';">Segoe UI</option>
+    <option value="Calibri" style="font-family: Calibri;">Calibri</option>
+    <option value="Cambria" style="font-family: Cambria;">Cambria</option>
+    <option value="Constantia" style="font-family: Constantia;">Constantia</option>
+    <option value="Corbel" style="font-family: Corbel;">Corbel</option>
+    <option value="Candara" style="font-family: Candara;">Candara</option>
+    <option value="Georgia" style="font-family: Georgia;">Georgia</option>
+    <option value="Palatino Linotype" style="font-family: 'Palatino Linotype';">Palatino Linotype</option>
+    <option value="Book Antiqua" style="font-family: 'Book Antiqua';">Book Antiqua</option>
+    <option value="Garamond" style="font-family: Garamond;">Garamond</option>
+    <option value="Times New Roman" style="font-family: 'Times New Roman';">Times New Roman</option>
+    <option value="Comic Sans MS" style="font-family: 'Comic Sans MS';">Comic Sans MS</option>
+    <option value="Segoe Print" style="font-family: 'Segoe Print';">Segoe Print</option>
+    <option value="Segoe Script" style="font-family: 'Segoe Script';">Segoe Script</option>
+    <option value="Impact" style="font-family: Impact;">Impact</option>
+    <option value="Franklin Gothic Medium" style="font-family: 'Franklin Gothic Medium';">Franklin Gothic Medium</option>
+    <option value="Courier New" style="font-family: 'Courier New';">Courier New</option>
+    <option value="Consolas" style="font-family: Consolas;">Consolas</option>
+    <option value="Lucida Console" style="font-family: 'Lucida Console';">Lucida Console</option>
+    <option value="Lucida Sans Unicode" style="font-family: 'Lucida Sans Unicode';">Lucida Sans Unicode</option>
+  </select>
+  <select id="size" title="Размер шрифта (пт)">
+    <option value="8">8</option>
+    <option value="9">9</option>
+    <option value="10">10</option>
+    <option value="11" selected>11</option>
+    <option value="12">12</option>
+    <option value="14">14</option>
+    <option value="16">16</option>
+    <option value="18">18</option>
+    <option value="20">20</option>
+    <option value="24">24</option>
+    <option value="28">28</option>
+    <option value="36">36</option>
+    <option value="48">48</option>
+  </select>
+  <button data-cmd="bold" title="Жирный"><b>Ж</b></button>
+  <button data-cmd="italic" title="Курсив"><i>К</i></button>
+  <button data-cmd="underline" title="Подчёркнутый"><u>Ч</u></button>
+  <button data-cmd="strikeThrough" title="Зачёркнутый"><s>З</s></button>
+  <input type="color" id="color" value="#000000" title="Цвет текста">
+  <button id="btnLink" title="Ссылка">🔗 Ссылка</button>
+  <button id="btnTable" title="Вставить таблицу">📊 Таблица</button>
+  <button data-cmd="justifyLeft">слева</button>
+  <button data-cmd="justifyCenter">центр</button>
+  <button data-cmd="justifyRight">справа</button>
+  <button data-cmd="undo" title="Отменить">↶</button>
+  <button data-cmd="redo" title="Вернуть">↷</button>
+  <span id="findBox">
+    <input id="findText" placeholder="Найти…" title="Поиск по документу (Ctrl+F)">
+    <button id="btnFindPrev" title="Предыдущее совпадение (Shift+Enter)">↑</button>
+    <button id="btnFindNext" title="Следующее совпадение (Enter)">↓</button>
+    <span id="findCount"></span>
+    <button id="btnFindClear" title="Убрать подсветку (Esc)">✕</button>
+  </span>
+  <button id="btnPage" title="Добавить страницу (Ctrl+Enter)">📄 Страница</button>
+  <button id="btnPhoto">📷 Фото</button>
+  <button id="btnVideo">🎬 Видео</button>
+  <button id="btnAudio">🎵 Звук</button>
+  <button id="btnFontAdd" title="Добавить свой шрифт (ttf, otf, woff, woff2)">🔤 Шрифт+</button>
+  <button id="btnFontDel" title="Удалить свой шрифт">🗑 Шрифт−</button>
+  <button id="btnPass" title="Пароль">🔒 Пароль</button>
+  <button id="btnSave">💾 Сохранить .fox</button>
+  <button id="btnOpen">📂 Открыть .fox</button>
+  <button id="btnView">👁 Просмотр</button>
+  <button id="btnEdit">✏️ Редактировать</button>
+</div>
+
+<div id="pagesWrap">
+  <!-- страницы создаются скриптом -->
+  <div id="hud"></div>
+</div>
+
+</div>
+
+<div id="busy" class="hidden"><div class="spin"></div></div>
+<div id="saveInd">Сохранено ✓</div>
+
+<div id="angleTip"></div>
+
+<!-- Окно задания пароля -->
+<div id="passModal" class="hidden">
+  <div class="mbox">
+    <h3>🔒 Пароль</h3>
+    <p class="mnote" id="passNote">Задайте пароль — им будут шифроваться сохранённые файлы .fox. Пароль никуда не записывается, держите его в голове.</p>
+    <input type="password" id="pass1" placeholder="Пароль" autocomplete="new-password">
+    <input type="password" id="pass2" placeholder="Повторите пароль" autocomplete="new-password">
+    <div id="passErr" class="perr"></div>
+    <div class="mrow">
+      <button id="passOk">Задать</button>
+      <button id="passCancel">Отмена</button>
+      <button id="passClear">Убрать пароль</button>
+    </div>
+  </div>
+</div>
+
+<!-- Окно удаления шрифтов -->
+<div id="fontModal" class="hidden">
+  <div class="fbox">
+    <h3>🗑 Удалить шрифты</h3>
+    <p class="fnote">Отметьте галочками шрифты, которые нужно удалить. Из текста будут убраны все их следы.</p>
+    <div id="fontList" class="flist"></div>
+    <div class="frow">
+      <button id="fontDelOk">Удалить выбранные</button>
+      <button id="fontDelCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Окно вставки таблицы -->
+<div id="tblModal" class="hidden">
+  <div class="mbox">
+    <h3>📊 Таблица</h3>
+    <p class="mnote" id="tblNote">Укажите размер. Максимум — 10 строк и 10 столбцов.</p>
+    <label class="tfield">Строки (с заголовком): <input type="number" id="tblRows" min="1" value="3"></label>
+    <label class="tfield">Столбцы: <input type="number" id="tblCols" min="1" value="3"></label>
+    <div id="tblErr" class="perr"></div>
+    <div class="mrow">
+      <button id="tblOk">Вставить</button>
+      <button id="tblCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="photoInput" accept="image/*" multiple hidden>
+<input type="file" id="videoInput" accept="video/*" multiple hidden>
+<input type="file" id="audioInput" accept="audio/*" multiple hidden>
+<input type="file" id="fontInput" accept=".ttf,.otf,.woff,.woff2" hidden>
+<input type="file" id="foxInput" accept=".fox,.zip" hidden>
+
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const pagesWrap = $('pagesWrap'), hud = $('hud');
+const angleTip = $('angleTip');
+// единая карта медиа: имя -> {kind:'img'|'vid'|'aud', bytes, meta, wrap, videoEl, audioEl}
+const images = new Map();
+let docName = 'document';
+
+/* ---------- масштаб под ширину экрана (мобильная версия) ---------- */
+let pageZoom = 1;
+function fitPages() {
+  const avail = document.documentElement.clientWidth - 16;
+  pageZoom = Math.min(1, avail / 794);
+  pagesWrap.style.zoom = pageZoom;
+}
+window.addEventListener('resize', fitPages);
+
+/* ---------- режимы: просмотр / редактирование ---------- */
+let viewMode = false;
+
+/* ---------- страницы (листы А4) ---------- */
+const PAGE_MARK = '<!--PAGEBREAK-->'; // разделитель страниц в сохранении
+let sheets = [];   // { el, doc, layer, gap }
+let curPage = 0;   // активная страница — та, где фокус
+
+function renumber() {
+  sheets.forEach((s, i) => { s.gap.textContent = '— ' + (i + 1) + ' —'; });
+}
+
+function addPage(afterIdx) {
+  const idx = (afterIdx == null || afterIdx >= sheets.length) ? sheets.length : afterIdx + 1;
+  const sheet = document.createElement('div'); sheet.className = 'sheet';
+  const d = document.createElement('div');
+  d.className = 'pdoc'; d.contentEditable = 'true'; d.spellcheck = true;
+  d.dataset.ph = 'Начните печатать…';
+  const lay = document.createElement('div'); lay.className = 'player';
+  sheet.append(d, lay);
+  const gap = document.createElement('div'); gap.className = 'pgap';
+  if (idx < sheets.length) {
+    pagesWrap.insertBefore(gap, sheets[idx].el);
+    pagesWrap.insertBefore(sheet, sheets[idx].el);
+  } else {
+    pagesWrap.insertBefore(sheet, hud);
+    pagesWrap.insertBefore(gap, hud);
+  }
+  const rec = { el: sheet, doc: d, layer: lay, gap };
+  sheets.splice(idx, 0, rec);
+  renumber();
+  return idx;
+}
+
+function removePage(idx) {
+  if (idx <= 0 || sheets.length <= 1) return false; // первую страницу не удаляем
+  const s = sheets[idx];
+  for (const [, it] of images) {
+    const pg = it.meta.page || 0;
+    if (pg === idx) {
+      it.meta.page = idx - 1;          // медиа переезжает на предыдущий лист
+      if (it.meta.y > 1000) it.meta.y = 20;
+    } else if (pg > idx) {
+      it.meta.page = pg - 1;           // нумерация страниц сдвигается
+    }
+  }
+  s.el.remove(); s.gap.remove();
+  sheets.splice(idx, 1);
+  renumber();
+  return true;
+}
+
+function insertPageAfter(idx) {
+  const ni = addPage(idx);
+  sheets[ni].doc.focus();
+  scheduleAutosave();
+}
+
+// активная страница — та, где стоит фокус
+pagesWrap.addEventListener('focusin', e => {
+  const d = e.target.closest && e.target.closest('.pdoc');
+  if (d) {
+    const i = sheets.findIndex(s => s.doc === d);
+    if (i >= 0) curPage = i;
+  }
+});
+
+// Ctrl+Enter — новая страница после текущей
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !viewMode) {
+    e.preventDefault();
+    insertPageAfter(curPage);
+  }
+});
+
+// Backspace на пустой странице (кроме первой) — удалить страницу
+pagesWrap.addEventListener('keydown', e => {
+  if (e.key !== 'Backspace' || viewMode) return;
+  const d = e.target.closest && e.target.closest('.pdoc');
+  if (!d) return;
+  const idx = sheets.findIndex(s => s.doc === d);
+  const empty = d.innerHTML === '' || d.innerHTML === '<br>';
+  if (idx > 0 && empty) {
+    e.preventDefault();
+    if (removePage(idx)) {
+      curPage = idx - 1;
+      const prev = sheets[idx - 1];
+      prev.doc.focus();
+      const r = document.createRange();
+      r.selectNodeContents(prev.doc); r.collapse(false);
+      const sel = document.getSelection();
+      sel.removeAllRanges(); sel.addRange(r);
+      scheduleAutosave();
+    }
+  }
+});
+
+$('btnPage').addEventListener('click', () => insertPageAfter(curPage));
+
+/* ============================================================
+   АВТОПЕРЕНОС ТЕКСТА НА СЛЕДУЮЩИЙ ЛИСТ
+   Если текст не влезает в лист А4 — «хвост» переезжает на
+   следующий лист: существующий или только что созданный.
+   Абзац режется по границе строки, разрез — по пробелу,
+   чтобы слово не рвалось пополам (как перенос в Word).
+   Работает при вводе и при вставке больших кусков текста.
+   ============================================================ */
+const SHEET_H = 1123, PAD = 60;
+let paginating = false;
+
+function pageLimitAbs(s) {          // нижняя граница текста на листе (экранных px)
+  return s.doc.getBoundingClientRect().top + (SHEET_H - PAD) * pageZoom;
+}
+
+function wrapStray(s) {             // «голые» текстовые узлы заворачиваем в <div>
+  for (const n of [...s.doc.childNodes]) {
+    if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim()) {
+      const d = document.createElement('div');
+      s.doc.replaceChild(d, n);
+      d.appendChild(n);
+    }
+  }
+}
+
+function childTextLen(node) {
+  let len = 0;
+  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) len += w.currentNode.nodeValue.length;
+  return len;
+}
+
+function posAtOffset(node, off) {   // текстовый узел + позиция внутри него
+  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let acc = 0, t;
+  while ((t = w.nextNode())) {
+    const L = t.nodeValue.length;
+    if (off <= acc + L) return [t, off - acc];
+    acc += L;
+  }
+  return null;
+}
+
+function fitsUpTo(child, off, limit) {
+  const p = posAtOffset(child, off);
+  if (!p) return false;
+  const r = document.createRange();
+  r.setStart(child, 0);
+  r.setEnd(p[0], p[1]);
+  const rects = r.getClientRects();
+  if (!rects.length) return false;
+  return rects[rects.length - 1].bottom <= limit + 0.5;
+}
+
+function splitOffset(child, limit) { // сколько символов влезает до границы листа
+  const total = childTextLen(child);
+  if (!total) return null;
+  let lo = 1, hi = total, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (fitsUpTo(child, mid, limit)) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return ans > 0 ? ans : null;
+}
+
+// граница слова: позиция сразу после последнего пробела/дефиса до off,
+// чтобы при разрезе не рвать слово пополам (как перенос в Word)
+function wordBreakOffset(child, off) {
+  const segs = [];
+  const w = document.createTreeWalker(child, NodeFilter.SHOW_TEXT);
+  let acc = 0, t;
+  while ((t = w.nextNode())) {
+    const L = (t.nodeValue || '').length;
+    segs.push({ node: t, a: acc, b: acc + L });
+    acc += L;
+  }
+  for (let k = segs.length - 1; k >= 0; k--) {
+    const { node, a, b } = segs[k];
+    const nv = node.nodeValue || '';
+    const hi = Math.min(b, off);
+    for (let p = hi - 1; p >= a; p--) {
+      const ch = nv[p - a];
+      if (ch === ' ' || ch === '\u00A0' || ch === '\n' || ch === '-' || ch === '—')
+        return p + 1;
+    }
+  }
+  return null;
+}
+
+function splitChild(child, off) {   // отрезает «хвост» узла отдельным элементом
+  const p = posAtOffset(child, off);
+  if (!p) return null;
+  const r = document.createRange();
+  r.setStart(p[0], p[1]);
+  r.setEnd(child, child.childNodes.length);
+  const frag = r.extractContents();
+  const tail = child.cloneNode(false);
+  tail.appendChild(frag);
+  return tail;
+}
+
+function nextSheetFor(i) {
+  return sheets[i + 1] || sheets[addPage(i)]; // есть лист — пишем в него, нет — создаём
+}
+
+function pushOverflow(i) {
+  const s = sheets[i];
+  if (!s) return;
+  const limit = pageLimitAbs(s);
+  let guard = 0;
+  while (guard++ < 400) {
+    wrapStray(s);
+    const kids = [...s.doc.childNodes];
+    let idx = -1;
+    for (let k = 0; k < kids.length; k++) {
+      const r = kids[k].getBoundingClientRect();
+      if (r.height > 0 && r.bottom > limit + 0.5) { idx = k; break; }
+    }
+    if (idx < 0) break;
+    const kid = kids[idx];
+    const kr = kid.getBoundingClientRect();
+    let tail = null;
+    // режем по строке, только если абзац частично влез и его можно резать
+    // (узлы с картинками/видео/переносами строк двигаем целиком)
+    // неделимый элемент: и сам блок, и его содержимое (querySelector не видит сам элемент!)
+    const atomic = (kid.matches && kid.matches('img,video,audio,table,br')) ||
+                   !!kid.querySelector('img,video,audio,table,br');
+    const splittable = !atomic;
+    // таблица (и другой неделимый блок) уже стоит в начале листа и не влезает —
+    // двигать некуда, иначе перенос зациклится и нарежет пустых страниц
+    if (idx === 0 && atomic) break;
+    if (splittable && kr.top < limit) {
+      let off = splitOffset(kid, limit);
+      if (off) off = wordBreakOffset(kid, off) || off;
+      if (off) tail = splitChild(kid, off);
+      if (tail && !kid.textContent.trim() && !kid.querySelector('img,br')) kid.remove();
+    }
+    const target = nextSheetFor(i);
+    if (tail) {
+      // убираем ведущие пробелы — строка на новом листе не начинается с отступа
+      const tn = document.createTreeWalker(tail, NodeFilter.SHOW_TEXT);
+      const first = tn.nextNode();
+      if (first && first.nodeValue)
+        first.nodeValue = first.nodeValue.replace(/^[\s\u00A0]+/, '');
+      target.doc.insertBefore(tail, target.doc.firstChild);
+    } else {
+      const frag = document.createDocumentFragment();
+      for (let k = idx; k < kids.length; k++) frag.appendChild(kids[k]);
+      target.doc.insertBefore(frag, target.doc.firstChild);
+    }
+  }
+}
+
+function paginateAll(from, force) {
+  if ((viewMode && !force) || paginating) return;
+  paginating = true;
+  try {
+    for (let i = Math.max(0, from || 0); i < sheets.length; i++) pushOverflow(i);
+  } finally { paginating = false; }
+  scheduleAutosave();
+}
+
+function restoreCaretAfterPaginate(hintPage) {
+  const sel = document.getSelection();
+  if (sel && sel.rangeCount && inAnyDoc(sel.getRangeAt(0).startContainer)) return;
+  const idx = Math.max(0, Math.min(hintPage || 0, sheets.length - 1));
+  const r = document.createRange();
+  r.selectNodeContents(sheets[idx].doc);
+  r.collapse(false);
+  sel.removeAllRanges(); sel.addRange(r);
+}
+
+/* каретка при переносе: невидимая метка на месте курсора.
+   После переноса курсор ставим на метку — она едет вместе
+   с текстом, в том числе на следующий лист */
+function placeCaretMarker() {
+  const sel = document.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if (!r.collapsed || !inAnyDoc(r.startContainer)) return null;
+  const m = document.createElement('span');
+  m.dataset.caret = '1';
+  try { r.insertNode(m); } catch (e) { return null; }
+  return m;
+}
+
+function restoreCaretMarker(m) {
+  if (!m || !m.isConnected) return false;
+  try {
+    const r = document.createRange();
+    r.setStartBefore(m);
+    r.collapse(true);
+    const sel = document.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    m.remove();
+    return true;
+  } catch (e) {
+    try { m.remove(); } catch (e2) {}
+    return false;
+  }
+}
+
+let pagTimer;
+function schedulePagination(from) {
+  clearTimeout(pagTimer);
+  pagTimer = setTimeout(() => {
+    const mark = placeCaretMarker();
+    try { paginateAll(from); }
+    finally {
+      if (!restoreCaretMarker(mark)) restoreCaretAfterPaginate(from);
+    }
+  }, 60);
+}
+
+function setMode(view) {
+  viewMode = view;
+  document.body.classList.toggle('viewmode', view);
+  sheets.forEach(s => { s.doc.contentEditable = view ? 'false' : 'true'; });
+  $('btnView').style.display = view ? 'none' : '';
+  $('btnEdit').style.display = view ? '' : 'none';
+  selectWrap(null);
+}
+
+const MIME = {
+  png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif',
+  webp:'image/webp', svg:'image/svg+xml', bmp:'image/bmp',
+  mp4:'video/mp4', m4v:'video/mp4', webm:'video/webm',
+  ogg:'video/ogg', ogv:'video/ogg', mov:'video/quicktime',
+  mp3:'audio/mpeg', wav:'audio/wav', m4a:'audio/mp4',
+  aac:'audio/aac', flac:'audio/flac', oga:'audio/ogg', opus:'audio/opus'
+};
+
+const FONT_MIME = {
+  ttf:'font/ttf', otf:'font/otf', woff:'font/woff', woff2:'font/woff2'
+};
+
+document.execCommand('styleWithCSS', false, true);
+
+/* ---------- форматирование с сохранением выделения ---------- */
+let savedRange = null;
+
+function inAnyDoc(node) {
+  return !!(node && sheets.some(s => s.doc === node || s.doc.contains(node)));
+}
+function findDocOf(node) {
+  const s = sheets.find(s => s.doc === node || s.doc.contains(node));
+  return s ? s.doc : null;
+}
+function activeDoc() {
+  return (sheets[curPage] && sheets[curPage].doc) || (sheets[0] && sheets[0].doc) || null;
+}
+
+function rememberSelection() {
+  const sel = document.getSelection();
+  if (sel && sel.rangeCount && inAnyDoc(sel.anchorNode))
+    savedRange = sel.getRangeAt(0).cloneRange();
+}
+document.addEventListener('selectionchange', rememberSelection);
+pagesWrap.addEventListener('keyup', rememberSelection);
+pagesWrap.addEventListener('mouseup', rememberSelection);
+
+function cmd(c, v) {
+  const sel = document.getSelection();
+  let hasSel = sel && sel.rangeCount && inAnyDoc(sel.anchorNode);
+  if (!hasSel && savedRange) {
+    try {
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+      hasSel = true;
+    } catch (err) { hasSel = false; }
+  }
+  if (hasSel) {
+    const d = findDocOf(sel.anchorNode);
+    if (d) {
+      const i = sheets.findIndex(s => s.doc === d);
+      if (i >= 0) curPage = i;
+      d.focus();
+    }
+  } else {
+    const d = activeDoc();
+    if (d) d.focus();
+  }
+  document.execCommand(c, false, v);
+  rememberSelection();
+}
+
+document.querySelectorAll('#bar [data-cmd]').forEach(b => {
+  b.addEventListener('click', () => cmd(b.dataset.cmd));
+});
+const fontSel = $('font');
+fontSel.addEventListener('change', e => cmd('fontName', e.target.value));
+function syncFontSel() {
+  fontSel.style.fontFamily = fontSel.options[fontSel.selectedIndex].value;
+}
+fontSel.addEventListener('change', syncFontSel);
+syncFontSel();
+
+// размер шрифта в пунктах, по умолчанию 11 (выбран в списке)
+$('size').addEventListener('change', e => cmd('fontSize', e.target.value + 'pt'));
+$('color').addEventListener('input', e => cmd('foreColor', e.target.value));
+$('bar').addEventListener('pointerdown', e => {
+  if (e.target.tagName === 'BUTTON') e.preventDefault();
+});
+
+/* ---------- ссылки как в PDF ---------- */
+function applyLink() {
+  const sel = document.getSelection();
+  let hasSel = sel && sel.rangeCount && inAnyDoc(sel.anchorNode) && !sel.isCollapsed;
+  if (!hasSel && savedRange) {
+    try {
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+      hasSel = !savedRange.collapsed;
+    } catch (err) { hasSel = false; }
+  }
+  const url = prompt('Введите адрес ссылки (URL):');
+  if (!url) return;
+  let href = url.trim();
+  if (!/^[a-z]+:/i.test(href)) href = 'https://' + href;
+  href = href.replace(/"/g, '%22');
+  if (hasSel) {
+    document.execCommand('createLink', false, href);
+  } else {
+    const safe = href.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    document.execCommand('insertHTML', false, '<a href="' + href + '">' + safe + '</a>');
+  }
+  rememberSelection();
+  scheduleAutosave();
+}
+$('btnLink').addEventListener('click', applyLink);
+
+/* ---------- таблицы ---------- */
+let tblLimits = { rows: 10, cols: 10 };   // фиксированный максимум 10×10
+
+// считаем, сколько строк и столбцов реально помещается на текущий лист А4
+function computeTableLimits() {
+  const d = activeDoc();
+  if (!d) return { rows: 40, cols: 20 };
+  const cs = getComputedStyle(d);
+  const availW = d.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const availH = d.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+
+  // пробная таблица: измеряем реальную высоту строки и минимальную ширину столбца
+  const probe = document.createElement('table');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;';
+  probe.innerHTML = '<caption>Таблица</caption><tr><td>8</td></tr>';
+  d.appendChild(probe);
+  const cap = probe.querySelector('caption');
+  const td = probe.querySelector('td');
+  const capH = cap ? cap.offsetHeight + 8 : 0;       // заголовок таблицы + отступ
+  const rowH = td.offsetHeight + 2;                  // высота строки вместе с рамкой
+  const colW = Math.max(td.offsetWidth, 30);         // минимальная ширина столбца
+  probe.remove();
+
+  const rows = Math.max(1, Math.floor((availH - capH) / rowH));
+  const cols = Math.max(1, Math.floor(availW / colW));
+  return { rows, cols };
+}
+
+function openTableModal() {
+  // определяем лист, на котором стоит курсор
+  const sel = document.getSelection();
+  let hasSel = sel && sel.rangeCount && inAnyDoc(sel.anchorNode);
+  if (!hasSel && savedRange) {
+    try {
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+      hasSel = true;
+    } catch (err) { hasSel = false; }
+  }
+  if (hasSel) {
+    const d = findDocOf(sel.anchorNode);
+    const i = sheets.findIndex(sh => sh.doc === d);
+    if (i >= 0) curPage = i;
+  }
+
+  tblLimits = { rows: 10, cols: 10 };   // фиксированный максимум 10×10
+  const rIn = $('tblRows'), cIn = $('tblCols');
+  rIn.max = tblLimits.rows;
+  cIn.max = tblLimits.cols;
+  rIn.value = Math.min(3, tblLimits.rows);
+  cIn.value = Math.min(3, tblLimits.cols);
+  $('tblErr').textContent = '';
+  $('tblNote').textContent = 'Укажите размер. Максимум — 10 строк и 10 столбцов.';
+  $('tblModal').classList.remove('hidden');
+  rIn.focus();
+  rIn.select();
+}
+
+function closeTableModal() {
+  $('tblModal').classList.add('hidden');
+  const d = activeDoc();
+  if (d) d.focus();
+}
+
+function insertTable() {
+  const rIn = $('tblRows'), cIn = $('tblCols');
+  let rows = parseInt(rIn.value, 10) || 0;
+  let cols = parseInt(cIn.value, 10) || 0;
+  if (rows < 1 || cols < 1) {
+    $('tblErr').textContent = 'Введите число больше нуля.';
+    return;
+  }
+  // жёсткий потолок 10×10: превышение останавливает вставку
+  const bad = [];
+  if (rows > tblLimits.rows) bad.push('строк — до ' + tblLimits.rows + ' (вы указали ' + rows + ')');
+  if (cols > tblLimits.cols) bad.push('столбцов — до ' + tblLimits.cols + ' (вы указали ' + cols + ')');
+  if (bad.length) {
+    $('tblErr').textContent = 'Максимум: ' + bad.join(', ') + '.';
+    return;
+  }
+
+  let html = '<table><caption>Таблица</caption>';
+  for (let r = 0; r < rows; r++) {
+    html += '<tr>';
+    for (let c = 0; c < cols; c++) {
+      html += '<td>' + (r === 0 ? 'Заголовок' : 'Ячейка') + '</td>';
+    }
+    html += '</tr>';
+  }
+  html += '</table><p><br></p>';  // пустой абзац после таблицы, чтобы курсор не застревал
+
+  $('tblModal').classList.add('hidden');
+
+  // вернуть курсор на лист и вставить таблицу
+  if (savedRange) {
+    try {
+      const sel = document.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+    } catch (err) {}
+  }
+  const d = activeDoc();
+  if (d) d.focus();
+
+  const ok = document.execCommand('insertHTML', false, html);
+  if (!ok) {
+    // запасной вариант: вставка в конец текущего листа
+    if (d) d.insertAdjacentHTML('beforeend', html);
+  }
+  rememberSelection();
+  schedulePagination();
+  scheduleAutosave();
+}
+
+function tblCheckInput() {
+  const r = parseInt($('tblRows').value, 10);
+  const c = parseInt($('tblCols').value, 10);
+  const msgs = [];
+  if (r > tblLimits.rows) msgs.push('Строк: максимум ' + tblLimits.rows);
+  if (c > tblLimits.cols) msgs.push('Столбцов: максимум ' + tblLimits.cols);
+  $('tblErr').textContent = msgs.join('. ');
+}
+$('tblRows').addEventListener('input', tblCheckInput);
+$('tblCols').addEventListener('input', tblCheckInput);
+$('btnTable').addEventListener('click', openTableModal);
+$('tblOk').addEventListener('click', insertTable);
+$('tblCancel').addEventListener('click', closeTableModal);
+$('tblModal').addEventListener('pointerdown', e => {
+  if (e.target === $('tblModal')) closeTableModal();
+});
+$('tblModal').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); insertTable(); }
+  if (e.key === 'Escape') closeTableModal();
+});
+
+// клик по ссылке: в просмотре — переход; в редактировании — с Ctrl/Cmd
+pagesWrap.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a');
+  if (!a) return;
+  e.preventDefault();
+  if (viewMode || e.ctrlKey || e.metaKey) {
+    window.open(a.href, '_blank', 'noopener');
+  }
+});
+
+/* ---------- поиск по документу ---------- */
+const findInput = $('findText');
+let findMarks = [];     // текущие подсветки <mark>
+let findIdx = -1;       // активное совпадение
+let lastFindQuery = '';
+
+function unwrapMark(m) {
+  const parent = m.parentNode;
+  if (!parent) return;
+  while (m.firstChild) parent.insertBefore(m.firstChild, m);
+  parent.removeChild(m);
+  parent.normalize();
+}
+function clearFind() {
+  for (const m of findMarks) unwrapMark(m);
+  findMarks = [];
+  findIdx = -1;
+  $('findCount').textContent = '';
+}
+function goToMatch(i, scroll) {
+  if (!findMarks.length) return;
+  const next = ((i % findMarks.length) + findMarks.length) % findMarks.length;
+  if (findIdx >= 0 && findMarks[findIdx]) findMarks[findIdx].classList.remove('cur');
+  findIdx = next;
+  const m = findMarks[findIdx];
+  m.classList.add('cur');
+  $('findCount').textContent = (findIdx + 1) + ' / ' + findMarks.length;
+  if (scroll !== false) m.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function doFind(query, keepIdx) {
+  clearFind();
+  if (!query) { lastFindQuery = ''; return; }
+  lastFindQuery = query;
+  const q = query.toLowerCase();
+  for (const s of sheets) {
+    // собираем текстовые узлы, затем режем и оборачиваем совпадения
+    const walker = document.createTreeWalker(s.doc, NodeFilter.SHOW_TEXT, null);
+    const starts = [];
+    while (walker.nextNode()) {
+      if (walker.currentNode.nodeValue && walker.currentNode.nodeValue.trim())
+        starts.push(walker.currentNode);
+    }
+    for (const start of starts) {
+      let node = start;
+      while (node && node.nodeValue) {
+        const idx = node.nodeValue.toLowerCase().indexOf(q);
+        if (idx < 0) break;
+        const end = idx + q.length;
+        const rest = end < node.nodeValue.length ? node.splitText(end) : null;
+        const mid = node.splitText(idx);
+        const mark = document.createElement('mark');
+        mark.className = 'findhl';
+        mid.parentNode.insertBefore(mark, mid);
+        mark.appendChild(mid);
+        findMarks.push(mark);
+        node = rest;
+      }
+    }
+  }
+  if (!findMarks.length) {
+    $('findCount').textContent = 'нет';
+    findIdx = -1;
+    return;
+  }
+  // при восстановлении после сохранения не прыгаем скроллом
+  goToMatch(
+    (keepIdx != null && keepIdx >= 0 && keepIdx < findMarks.length) ? keepIdx : 0,
+    keepIdx == null ? undefined : false
+  );
+}
+
+let findTimer;
+findInput.addEventListener('input', () => {
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => doFind(findInput.value.trim()), 250);
+});
+findInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!findMarks.length) doFind(findInput.value.trim());
+    else goToMatch(findIdx + (e.shiftKey ? -1 : 1));
+  } else if (e.key === 'Escape') {
+    findInput.value = ''; lastFindQuery = ''; clearFind();
+  }
+});
+$('btnFindNext').addEventListener('click', () => {
+  if (!findMarks.length) doFind(findInput.value.trim());
+  else goToMatch(findIdx + 1);
+});
+$('btnFindPrev').addEventListener('click', () => {
+  if (!findMarks.length) doFind(findInput.value.trim());
+  else goToMatch(findIdx - 1);
+});
+$('btnFindClear').addEventListener('click', () => {
+  findInput.value = ''; lastFindQuery = ''; clearFind();
+  const d = activeDoc(); if (d && !viewMode) d.focus();
+});
+
+/* ---------- вспомогательное ---------- */
+const ext = n => (n.split('.').pop() || '').toLowerCase();
+
+function bytesToURL(bytes, name) {
+  return URL.createObjectURL(new Blob([bytes], { type: MIME[ext(name)] || 'application/octet-stream' }));
+}
+function dataURLToBytes(u) {
+  const bin = atob(u.split(',')[1] || '');
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToDataURL(bytes, name) {
+  let bin = ''; const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return 'data:' + (MIME[ext(name)] || FONT_MIME[ext(name)] || 'application/octet-stream') + ';base64,' + btoa(bin);
+}
+function uniqueName(n) {
+  if (!images.has(n)) return n;
+  const m = n.match(/^(.*?)(\.[^.]+)$/);
+  const base = m ? m[1] : n, e = m ? m[2] : '';
+  let i = 1;
+  while (images.has(base + '-' + i + e)) i++;
+  return base + '-' + i + e;
+}
+function safeName(n) {
+  return (n || 'document').replace(/[\\/:*?"<>|]/g, '_').trim() || 'document';
+}
+const DIR_KIND = [
+  { dir: 'lemps/', kind: 'img' },
+  { dir: 'vids/',  kind: 'vid' },
+  { dir: 'auds/',  kind: 'aud' }
+];
+function dirFor(kind) {
+  return kind === 'vid' ? 'vids/' : kind === 'aud' ? 'auds/' : 'lemps/';
+}
+
+/* ---------- геометрия: углы и поворот ---------- */
+function cornersOf(m) {
+  const a = (m.angle || 0) * Math.PI / 180;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+  const hw = m.w / 2, hh = m.h / 2;
+  const signs = [[-1,-1],[1,-1],[1,1],[-1,1]];
+  return signs.map(([sx, sy]) => ({
+    x: cx + sx * hw * cos - sy * hh * sin,
+    y: cy + sx * hw * sin + sy * hh * cos
+  }));
+}
+function localPoint(m, lx, ly) {
+  const a = (m.angle || 0) * Math.PI / 180;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+  return { x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos };
+}
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+/* ---------- запрет наложения медиа друг на друга ---------- */
+function rectsOverlap(mA, mB) {
+  const c1 = cornersOf(mA), c2 = cornersOf(mB);
+  const axes = [];
+  for (const pts of [c1, c2]) {
+    for (let i = 0; i < 4; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % 4];
+      axes.push([-(p2.y - p1.y), p2.x - p1.x]);
+    }
+  }
+  for (const [ax, ay] of axes) {
+    let min1 = Infinity, max1 = -Infinity, min2 = Infinity, max2 = -Infinity;
+    for (const p of c1) { const d = p.x * ax + p.y * ay; if (d < min1) min1 = d; if (d > max1) max1 = d; }
+    for (const p of c2) { const d = p.x * ax + p.y * ay; if (d < min2) min2 = d; if (d > max2) max2 = d; }
+    if (max1 <= min2 || max2 <= min1) return false;
+  }
+  return true;
+}
+// совпадение только на одной и той же странице
+function collides(candidate, ignoreName) {
+  const pg = candidate.page || 0;
+  for (const [n, it] of images) {
+    if (n === ignoreName) continue;
+    if ((it.meta.page || 0) !== pg) continue;
+    if (rectsOverlap(candidate, it.meta)) return true;
+  }
+  return false;
+}
+// свободное место на странице pg (проверяем только её)
+function findFreeSpot(w, h, pg) {
+  pg = pg || 0;
+  for (let y = 20; y < 1600; y += 30) {
+    const cand = { name: '', x: 30, y, w, h, angle: 0, page: pg };
+    if (!collides(cand, null)) return { x: 30, y };
+  }
+  return { x: 30, y: 30 };
+}
+
+/* ---------- панель кнопок над медиа ---------- */
+const IMG_TOOLS = ['move', 'resize', 'rot', 'del', 'done'];
+const AV_TOOLS  = ['move', 'resize', 'rot', 'play', 'del', 'done'];
+const BTN = 32, GAP = 6;
+let selName = null;
+let selWrapEl = null;
+let hudToolbar = null;
+
+function toolListFor(kind) { return kind === 'img' ? IMG_TOOLS : AV_TOOLS; }
+
+function toolRects(m, kind) {
+  const list = toolListFor(kind);
+  const tc = localPoint(m, m.w / 2, 0);
+  const total = list.length * BTN + (list.length - 1) * GAP;
+  const x0 = tc.x - total / 2, y0 = tc.y - 8 - BTN;
+  return list.map((t, i) => ({
+    tool: t, x: x0 + i * (BTN + GAP), y: y0, w: BTN, h: BTN
+  }));
+}
+
+function buildHud(m, kind) {
+  hud.innerHTML = '';
+  hudToolbar = document.createElement('div');
+  hudToolbar.className = 'toolbar';
+  const labels = { move: '✥', resize: '⤢', rot: '↻', play: '▶', del: '×', done: '✓' };
+  const titles = {
+    move: 'Переместить — зажми и тяни куда угодно',
+    resize: 'Растянуть — зажми и тяни от/к центру',
+    rot: 'Повернуть — зажми и води вокруг медиа',
+    play: 'Включить / выключить',
+    del: 'Удалить',
+    done: 'Готово — вернуться к тексту'
+  };
+  for (const t of toolListFor(kind)) {
+    const b = document.createElement('div');
+    b.className = 'tb';
+    b.dataset.t = t;
+    b.textContent = labels[t];
+    b.title = titles[t];
+    hudToolbar.append(b);
+  }
+  hud.append(hudToolbar);
+  positionHud(m);
+}
+// позиционирование тулбара: внутри страницы, где лежит медиа
+function positionHud(m) {
+  if (!hudToolbar) return;
+  const idx = m.page || 0;
+  if (!sheets[idx]) return;
+  const pr = sheets[idx].el.getBoundingClientRect();
+  const wr = pagesWrap.getBoundingClientRect();
+  const tc = localPoint(m, m.w / 2, 0);
+  const offX = (pr.left - wr.left) / pageZoom;
+  const offY = (pr.top - wr.top) / pageZoom;
+  hudToolbar.style.left = (offX + tc.x) + 'px';
+  hudToolbar.style.top = (offY + tc.y - 8) + 'px';
+}
+
+/* ---------- медиа ---------- */
+function selectWrap(w) {
+  if (selWrapEl) selWrapEl.classList.remove('sel');
+  selWrapEl = w || null;
+  if (w) {
+    w.classList.add('sel');
+    selName = w.dataset.name;
+    document.body.classList.add('lock');
+    const it = images.get(selName);
+    if (it) {
+      buildHud(it.meta, it.kind || 'img');
+      syncPlayLabel(it);
+    }
+  } else {
+    selName = null;
+    hud.innerHTML = '';
+    hudToolbar = null;
+    document.body.classList.remove('lock');
+  }
+}
+function syncPlayLabel(it) { /* метка play обновляется событиями плеера */ }
+
+function applyTransform(wrap, m) {
+  wrap.style.left = m.x + 'px';
+  wrap.style.top = m.y + 'px';
+  wrap.style.width = m.w + 'px';
+  wrap.style.height = m.h + 'px';
+  wrap.style.transform = m.angle ? 'rotate(' + m.angle + 'deg)' : '';
+  positionHud(m);
+}
+
+// переносит медиа в слой нужной страницы
+function placeInPage(wrap, m) {
+  const idx = m.page || 0;
+  const rec = sheets[idx] || sheets[0];
+  if (wrap.parentNode !== rec.layer) {
+    rec.layer.appendChild(wrap);
+  }
+}
+
+/* ---------- обложка аудиофайла ---------- */
+
+function rd32(b, i) { return (b[i] << 24 | b[i+1] << 16 | b[i+2] << 8 | b[i+3]) >>> 0; }
+function rd24(b, i) { return (b[i] << 16 | b[i+1] << 8 | b[i+2]) >>> 0; }
+function rdSyncsafe(b, i) { return ((b[i] & 127) << 21) | ((b[i+1] & 127) << 14) | ((b[i+2] & 127) << 7) | (b[i+3] & 127); }
+function rdAscii(b, i, n) { let s = ''; for (let k = 0; k < n && i + k < b.length; k++) s += String.fromCharCode(b[i + k]); return s; }
+
+function sniffImageMime(b, i) {
+  if (b[i] === 0xFF && (b[i+1] & 0xE0) === 0xE0) return 'image/jpeg';
+  if (b[i] === 0x89 && b[i+1] === 0x50 && b[i+2] === 0x4E && b[i+3] === 0x47) return 'image/png';
+  if (b[i] === 0x47 && b[i+1] === 0x49 && b[i+2] === 0x46) return 'image/gif';
+  if (b[i] === 0x52 && b[i+1] === 0x49 && b[i+2] === 0x46 && b[i+3] === 0x46) return 'image/webp';
+  return null;
+}
+
+function tagMime(t) {
+  t = (t || '').toLowerCase();
+  if (t.indexOf('jpeg') >= 0 || t.indexOf('jpg') >= 0) return 'image/jpeg';
+  if (t.indexOf('png') >= 0) return 'image/png';
+  if (t.indexOf('gif') >= 0) return 'image/gif';
+  if (t.indexOf('webp') >= 0) return 'image/webp';
+  return null;
+}
+
+// пропускаем строку-описание с учётом кодировки ID3
+function id3SkipDesc(b, p, end, enc) {
+  if (enc === 1 || enc === 2) { // UTF-16: двойной нуль
+    while (p + 1 < end && !(b[p] === 0 && b[p+1] === 0)) p += 2;
+    return Math.min(p + 2, end);
+  }
+  while (p < end && b[p] !== 0) p++;
+  return Math.min(p + 1, end);
+}
+
+// разбирает кадр APIC/PIC: {type, mime, from, to} либо null
+function parseApic(b, off, len, ver) {
+  try {
+    const end = off + len;
+    if (end > b.length || len < 6) return null;
+    let p = off;
+    const enc = b[p]; p++;
+    let mime = '';
+    if (ver === 2) { mime = rdAscii(b, p, 3); p += 3; }
+    else { while (p < end && b[p] !== 0) { mime += String.fromCharCode(b[p]); p++; } p++; }
+    const type = b[p]; p++;
+    p = id3SkipDesc(b, p, end, enc);
+    const m = tagMime(mime) || sniffImageMime(b, p);
+    if (!m) return null;
+    return { type, mime: m, from: p, to: end };
+  } catch (e) { return null; }
+}
+
+// обложка в mp3 (ID3v2.2/2.3/2.4)
+function id3Cover(b) {
+  if (b.length < 10 || rdAscii(b, 0, 3) !== 'ID3') return null;
+  const ver = b[3];
+  const end = Math.min(10 + rdSyncsafe(b, 6), b.length);
+  let p = 10, fallback = null;
+  while (p < end - 6) {
+    let fid, fsize, hlen;
+    if (ver === 2) { fid = rdAscii(b, p, 3); fsize = rd24(b, p + 3); hlen = 6; }
+    else { fid = rdAscii(b, p, 4); fsize = ver === 4 ? rdSyncsafe(b, p + 4) : rd32(b, p + 4); hlen = 10; }
+    if (!/^[A-Z0-9]+$/.test(fid)) break;
+    if ((fid === 'APIC' || fid === 'PIC') && p + hlen + fsize <= b.length) {
+      const r = parseApic(b, p + hlen, fsize, ver);
+      if (r) { if (r.type === 3) return r; if (!fallback) fallback = r; }
+    }
+    if (fsize <= 0) break;
+    p += hlen + fsize;
+  }
+  return fallback;
+}
+
+// обложка во flac (метаблок PICTURE)
+function flacCover(b) {
+  if (b.length < 8 || rdAscii(b, 0, 4) !== 'fLaC') return null;
+  let p = 4, fallback = null;
+  while (p + 4 <= b.length) {
+    const last = (b[p] & 0x80) !== 0;
+    const type = b[p] & 0x7F;
+    const len = rd24(b, p + 1);
+    p += 4;
+    if (type === 6 && p + len <= b.length) {
+      // PICTURE: type(4) mimeLen(4) mime descLen(4) desc w(4) h(4) depth(4) colors(4) dataLen(4) data
+      try {
+        const picType = rd32(b, p);
+        const mimeLen = rd32(b, p + 4);
+        const mime = rdAscii(b, p + 8, mimeLen);
+        const descLen = rd32(b, p + 8 + mimeLen);
+        const wOff = p + 8 + mimeLen + 4 + descLen;
+        const dataLen = rd32(b, wOff + 16);
+        const dataOff = wOff + 20;
+        const m = tagMime(mime) || sniffImageMime(b, dataOff);
+        if (m && dataLen > 0 && dataOff + dataLen <= p + len) {
+          const r = { type: picType, mime: m, from: dataOff, to: dataOff + dataLen };
+          if (r.type === 3) return r;
+          if (!fallback) fallback = r;
+        }
+      } catch (e) {}
+      if (last) break;
+      p += len;
+      continue;
+    }
+    if (last) break;
+    p += len;
+  }
+  return fallback;
+}
+
+// обложка в m4a/mp4 (атом covr)
+function m4aCover(b) {
+  if (b.length < 16) return null;
+  const box = rdAscii(b, 4, 4);
+  if ('ftyp moov free mdat skip wide'.indexOf(box) < 0) return null;
+  const lim = Math.min(b.length - 8, 64 * 1024 * 1024);
+  for (let i = 4; i < lim; i++) {
+    if (b[i] === 0x63 && b[i+1] === 0x6F && b[i+2] === 0x76 && b[i+3] === 0x72 && rdAscii(b, i + 8, 4) === 'data') {
+      try {
+        // [i-4: размер атома covr][covr][i+4: размер атома data][data][i+12: тип][i+16: локаль][payload]
+        const dsize = rd32(b, i + 4);
+        const kind = rd32(b, i + 12) & 0xFFFFFF;
+        const from = i + 20, to = from + dsize - 16; // payload = размер атома data минус заголовок (8) + тип и локаль (8)
+        const m = kind === 13 ? 'image/jpeg' : kind === 14 ? 'image/png' : sniffImageMime(b, from);
+        if (m && dsize > 20 && to <= b.length) return { type: 3, mime: m, from, to };
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+
+// возвращает object URL обложки либо null (обложки нет)
+function audioCoverURL(bytes) {
+  try {
+    if (!bytes || bytes.length < 10) return null;
+    const head = rdAscii(bytes, 0, 4);
+    let r = null;
+    if (head.slice(0, 3) === 'ID3') r = id3Cover(bytes);
+    else if (head === 'fLaC') r = flacCover(bytes);
+    else r = m4aCover(bytes);
+    if (!r) return null;
+    return URL.createObjectURL(new Blob([bytes.subarray(r.from, r.to)], { type: r.mime }));
+  } catch (e) { return null; }
+}
+
+function renderMedia(name) {
+  const item = images.get(name);
+  if (!item) return;
+  const m = item.meta;
+  if (typeof m.angle !== 'number') m.angle = 0;
+  if (typeof m.page !== 'number') m.page = 0;
+  const kind = item.kind || 'img';
+  const wrap = document.createElement('div');
+  wrap.className = 'ph' + (kind === 'vid' ? ' vid' : '') + (kind === 'aud' ? ' aud' : '');
+  wrap.dataset.name = name;
+  applyTransform(wrap, m);
+
+  if (kind === 'vid') {
+    const vid = document.createElement('video');
+    vid.src = bytesToURL(item.bytes, name);
+    vid.playsInline = true;
+    vid.preload = 'metadata';
+    vid.draggable = false;
+    const ov = document.createElement('div');
+    ov.className = 'playov';
+    ov.append(Object.assign(document.createElement('span'), { textContent: '▶' }));
+    wrap.append(vid, ov);
+    item.videoEl = vid;
+    vid.addEventListener('play', () => {
+      wrap.classList.add('playing');
+      if (selName === name) setHudPlay(true);
+      pauseOthers(name);
+    });
+    const stop = () => {
+      wrap.classList.remove('playing');
+      if (selName === name) setHudPlay(false);
+    };
+    vid.addEventListener('pause', stop);
+    vid.addEventListener('ended', stop);
+  } else if (kind === 'aud') {
+    const au = document.createElement('audio');
+    au.src = bytesToURL(item.bytes, name);
+    au.preload = 'metadata';
+    const tile = document.createElement('div');
+    tile.className = 'audtile';
+    // обложка из тегов файла: если есть — рисуем её вместо ноты
+    if (!('coverURL' in item)) item.coverURL = audioCoverURL(item.bytes);
+    if (item.coverURL) {
+      const cov = document.createElement('div');
+      cov.className = 'audcov';
+      cov.style.backgroundImage = 'url("' + item.coverURL + '")';
+      tile.classList.add('cov');
+      tile.append(cov);
+    } else {
+      const ic = document.createElement('span');
+      ic.textContent = '🎵';
+      tile.append(ic);
+    }
+    const cap = document.createElement('em');
+    cap.textContent = name;
+    tile.append(cap);
+    wrap.append(tile);
+    item.audioEl = au;
+    au.addEventListener('play', () => {
+      wrap.classList.add('playing');
+      if (selName === name) setHudPlay(true);
+      pauseOthers(name);
+    });
+    const stop = () => {
+      wrap.classList.remove('playing');
+      if (selName === name) setHudPlay(false);
+    };
+    au.addEventListener('pause', stop);
+    au.addEventListener('ended', stop);
+  } else {
+    const img = document.createElement('img');
+    img.src = bytesToURL(item.bytes, name);
+    img.draggable = false;
+    wrap.append(img);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const cr = document.createElement('div');
+    cr.className = 'cr'; cr.dataset.c = i;
+    wrap.append(cr);
+  }
+  const rot = document.createElement('div');
+  rot.className = 'rot'; rot.title = 'Повернуть';
+  wrap.append(rot);
+
+  item.wrap = wrap;
+  placeInPage(wrap, m); // кладём в слой своей страницы
+}
+
+function setHudPlay(playing) { /* зарезервировано: подсветка кнопки play */ }
+
+/* ---------- маршрутизация касаний (с учётом страниц) ---------- */
+// координаты внутри конкретной страницы, с поправкой на масштаб
+function pagePoint(e, idx) {
+  const r = sheets[idx].el.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / pageZoom, y: (e.clientY - r.top) / pageZoom };
+}
+
+// геометрический поиск попадания по всем страницам
+function hitTest(e) {
+  const list = [...images.entries()].reverse();
+  for (const [name, item] of list) {
+    const idx = item.meta.page || 0;
+    if (!sheets[idx]) continue;
+    const p = pagePoint(e, idx);
+    const m = item.meta;
+    const kind = item.kind || 'img';
+    const isSel = item.wrap && item.wrap.classList.contains('sel');
+    if (isSel) {
+      // кнопки тулбара
+      for (const r of toolRects(m, kind)) {
+        if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h)
+          return { type: 'tool', tool: r.tool, name, wrap: item.wrap, page: idx };
+      }
+      const c = cornersOf(m);
+      for (let i = 0; i < 4; i++)
+        if (dist(p, c[i]) <= 15)
+          return { type: 'resize', idx: i, name, wrap: item.wrap, page: idx };
+      const rotC = localPoint(m, m.w / 2, -25);
+      if (dist(p, rotC) <= 16)
+        return { type: 'rot', name, wrap: item.wrap, page: idx };
+      if (pointInPoly(p.x, p.y, c))
+        return { type: 'move', name, wrap: item.wrap, page: idx };
+    } else if (pointInPoly(p.x, p.y, cornersOf(m))) {
+      return { type: 'select', name, wrap: item.wrap, page: idx };
+    }
+  }
+  return null;
+}
+
+function routePointer(e) {
+  const hit = hitTest(e);
+  if (!hit) return false;
+  if (viewMode) {
+    e.preventDefault(); e.stopPropagation();
+    if (hit.type === 'select' || (hit.type === 'tool' && hit.tool === 'play')) {
+      const item = images.get(hit.name);
+      if (item && (item.videoEl || item.audioEl)) {
+        pauseOthers(hit.name);
+        togglePlay(item);
+      }
+    }
+    return true;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  try { pagesWrap.setPointerCapture(e.pointerId); } catch (err) {}
+  const item = images.get(hit.name);
+  if (!item) return true;
+  const m = item.meta;
+  m.page = hit.page;
+
+  if (hit.type === 'tool') {
+    if (hit.tool === 'del') {
+      if (item.videoEl) item.videoEl.pause();
+      if (item.audioEl) item.audioEl.pause();
+      if (item.coverURL) { try { URL.revokeObjectURL(item.coverURL); } catch (e) {} item.coverURL = null; }
+      images.delete(hit.name);
+      item.wrap.remove();
+      selectWrap(null);
+      scheduleAutosave();
+    } else if (hit.tool === 'done') {
+      selectWrap(null);
+    } else if (hit.tool === 'play') {
+      togglePlay(item);
+    } else if (hit.tool === 'move') {
+      startMove(hit.name, m, item.wrap, e);
+    } else if (hit.tool === 'resize') {
+      startHoldResize(hit.name, m, item.wrap, e);
+    } else {
+      startRotate(hit.name, m, item.wrap, e);
+    }
+  } else if (hit.type === 'select') {
+    selectWrap(hit.wrap);
+  } else if (hit.type === 'move') {
+    selectWrap(hit.wrap);
+    startMove(hit.name, m, hit.wrap, e);
+  } else if (hit.type === 'resize') {
+    selectWrap(hit.wrap);
+    startResize(hit.name, m, hit.wrap, hit.idx, e);
+  } else {
+    selectWrap(hit.wrap);
+    startRotate(hit.name, m, hit.wrap, e);
+  }
+  return true;
+}
+
+function togglePlay(item) {
+  if (item.videoEl) {
+    if (item.videoEl.paused) item.videoEl.play();
+    else item.videoEl.pause();
+  } else if (item.audioEl) {
+    if (item.audioEl.paused) item.audioEl.play();
+    else item.audioEl.pause();
+  }
+}
+
+function pauseOthers(name) {
+  for (const [n, it] of images) {
+    if (n === name) continue;
+    if (it.videoEl) it.videoEl.pause();
+    if (it.audioEl) it.audioEl.pause();
+  }
+}
+
+pagesWrap.addEventListener('pointerdown', e => {
+  const handled = routePointer(e);
+  if (!handled) {
+    if (document.body.classList.contains('lock')) {
+      e.preventDefault();
+    } else {
+      selectWrap(null);
+    }
+  }
+});
+
+pagesWrap.addEventListener('pointermove', e => {
+  if (viewMode) return;
+  const hit = hitTest(e);
+  pagesWrap.style.cursor = !hit ? ''
+    : hit.type === 'tool' ? 'pointer'
+    : hit.type === 'resize' ? (hit.idx % 2 ? 'nesw-resize' : 'nwse-resize')
+    : hit.type === 'rot' ? 'grab'
+    : 'move';
+});
+
+/* ---------- перетаскивание (в т.ч. между страницами) ---------- */
+function startMove(name, m, wrap, e) {
+  const op = m.page || 0;
+  const p0 = pagePoint(e, op);
+  const ox = m.x, oy = m.y;
+  const mv = ev => {
+    const p = pagePoint(ev, op);
+    const nx = ox + p.x - p0.x, ny = oy + p.y - p0.y;
+    // авто-переезд на соседнюю страницу, если вытащили за край
+    let np = op;
+    const pgH = 1123;
+    if (ny + m.h < 0 && op > 0) np = op - 1;
+    if (ny > pgH && op < sheets.length - 1) np = op + 1;
+    const cand = { name, x: nx, y: ny, w: m.w, h: m.h, angle: m.angle, page: np };
+    if (!collides(cand, name)) {
+      if (np !== op) {
+        m.page = np;
+        placeInPage(wrap, m);
+      }
+      m.x = nx; m.y = ny;
+      applyTransform(wrap, m);
+    }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    scheduleAutosave();
+  };
+  document.addEventListener('pointermove', mv);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+/* ---------- изменение размера за угол ---------- */
+function startResize(name, m, wrap, idx, e) {
+  const pg = m.page || 0;
+  const c = cornersOf(m);
+  const fixed = c[(idx + 2) % 4];
+  const signs = [[-1,-1],[1,-1],[1,1],[-1,1]];
+  const [sx, sy] = signs[idx];
+  const a = (m.angle || 0) * Math.PI / 180;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const pr = sheets[pg].el.getBoundingClientRect();
+
+  const mv = ev => {
+    const fx = (ev.clientX - pr.left) / pageZoom, fy = (ev.clientY - pr.top) / pageZoom;
+    const vx = fx - fixed.x, vy = fy - fixed.y;
+    const w = Math.max(40, (vx * cos + vy * sin) * sx / 2);
+    const h = Math.max(30, (-vx * sin + vy * cos) * sy / 2);
+    const cx = fixed.x + sx * w * cos - sy * h * sin;
+    const cy = fixed.y + sx * w * sin + sy * h * cos;
+    const cand = {
+      name,
+      page: pg,
+      w: Math.round(w * 2), h: Math.round(h * 2),
+      x: Math.round(cx - Math.round(w * 2) / 2),
+      y: Math.round(cy - Math.round(h * 2) / 2),
+      angle: m.angle
+    };
+    if (!collides(cand, name)) {
+      m.w = cand.w; m.h = cand.h; m.x = cand.x; m.y = cand.y;
+      applyTransform(wrap, m);
+    }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    scheduleAutosave();
+  };
+  document.addEventListener('pointermove', mv);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+/* ---------- изменение размера тягой от/к центру ---------- */
+function startHoldResize(name, m, wrap, e) {
+  const pg = m.page || 0;
+  const pr = sheets[pg].el.getBoundingClientRect();
+  const ex0 = (e.clientX - pr.left) / pageZoom, ey0 = (e.clientY - pr.top) / pageZoom;
+  const cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+  const d0 = Math.max(20, Math.hypot(ex0 - cx, ey0 - cy));
+  const w0 = m.w, h0 = m.h;
+  const mv = ev => {
+    const ex = (ev.clientX - pr.left) / pageZoom, ey = (ev.clientY - pr.top) / pageZoom;
+    const f = Math.max(0.15, Math.hypot(ex - cx, ey - cy) / d0);
+    const nw = Math.max(40, Math.round(w0 * f));
+    const nh = Math.max(30, Math.round(h0 * f));
+    const cand = {
+      name, page: pg,
+      w: nw, h: nh,
+      x: Math.round(cx - nw / 2),
+      y: Math.round(cy - nh / 2),
+      angle: m.angle
+    };
+    if (!collides(cand, name)) {
+      m.w = cand.w; m.h = cand.h; m.x = cand.x; m.y = cand.y;
+      applyTransform(wrap, m);
+    }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    scheduleAutosave();
+  };
+  document.addEventListener('pointermove', mv);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+/* ---------- поворот ---------- */
+function startRotate(name, m, wrap, e) {
+  const pg = m.page || 0;
+  const pr = sheets[pg].el.getBoundingClientRect();
+  const cx0 = m.x + m.w / 2, cy0 = m.y + m.h / 2;
+  const a0 = Math.atan2((e.clientY - pr.top) / pageZoom - cy0,
+                        (e.clientX - pr.left) / pageZoom - cx0) * 180 / Math.PI + 90;
+  const start = m.angle;
+
+  const mv = ev => {
+    const ang = Math.atan2((ev.clientY - pr.top) / pageZoom - cy0,
+                           (ev.clientX - pr.left) / pageZoom - cx0) * 180 / Math.PI + 90;
+    let na = start + (ang - a0);
+    na = ((na % 360) + 360) % 360;
+    if (na > 180) na -= 360;
+    if (ev.shiftKey) na = Math.round(na / 15) * 15;
+    na = Math.round(na * 10) / 10;
+    const cand = { name, x: m.x, y: m.y, w: m.w, h: m.h, angle: na, page: pg };
+    if (!collides(cand, name)) {
+      m.angle = na;
+      applyTransform(wrap, m);
+      angleTip.textContent = na + '°';
+      angleTip.style.display = 'block';
+      angleTip.style.left = (ev.clientX + 14) + 'px';
+      angleTip.style.top = (ev.clientY - 26) + 'px';
+    }
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    angleTip.style.display = 'none';
+    scheduleAutosave();
+  };
+  document.addEventListener('pointermove', mv);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+/* ---------- добавление фото, видео и звука ---------- */
+$('btnPhoto').addEventListener('click', () => $('photoInput').click());
+$('photoInput').addEventListener('change', e => {
+  for (const f of e.target.files) addPhoto(f);
+  e.target.value = '';
+});
+$('btnVideo').addEventListener('click', () => $('videoInput').click());
+$('videoInput').addEventListener('change', e => {
+  for (const f of e.target.files) addVideo(f);
+  e.target.value = '';
+});
+$('btnAudio').addEventListener('click', () => $('audioInput').click());
+$('audioInput').addEventListener('change', e => {
+  for (const f of e.target.files) addAudio(f);
+  e.target.value = '';
+});
+
+function addPhoto(file, pos) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const bytes = dataURLToBytes(fr.result);
+    const name = uniqueName(file.name);
+    const probe = new Image();
+    probe.onload = () => {
+      const w = 240;
+      const h = Math.round(w * probe.naturalHeight / probe.naturalWidth) || 180;
+      const pg = (pos && pos.page) || curPage || 0;
+      const spot = pos ? spotAt(pos, w, h, pg) : findFreeSpot(w, h, pg);
+      images.set(name, { kind: 'img', bytes, meta: { name, x: spot.x, y: spot.y, w, h, angle: 0, page: pg } });
+      renderMedia(name);
+      scheduleAutosave();
+    };
+    probe.src = bytesToURL(bytes, name);
+  };
+  fr.readAsDataURL(file);
+}
+
+function addVideo(file, pos) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const bytes = dataURLToBytes(fr.result);
+    const name = uniqueName(file.name);
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => {
+      const w = 240;
+      const vw = probe.videoWidth || 320, vh = probe.videoHeight || 240;
+      const h = Math.round(w * vh / vw) || 180;
+      const pg = (pos && pos.page) || curPage || 0;
+      const spot = pos ? spotAt(pos, w, h, pg) : findFreeSpot(w, h, pg);
+      images.set(name, { kind: 'vid', bytes, meta: { name, x: spot.x, y: spot.y, w, h, angle: 0, page: pg } });
+      renderMedia(name);
+      scheduleAutosave();
+    };
+    probe.onerror = () => alert('Не удалось прочитать видео: ' + file.name);
+    probe.src = bytesToURL(bytes, name);
+  };
+  fr.readAsDataURL(file);
+}
+
+function addAudio(file, pos) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    const data = dataURLToBytes(fr.result);
+    const name = uniqueName(file.name);
+    const size = 120; // квадратная плашка-нота
+    const pg = (pos && pos.page) || curPage || 0;
+    const spot = pos ? spotAt(pos, size, size, pg) : findFreeSpot(size, size, pg);
+    images.set(name, { kind: 'aud', bytes: data, meta: { name, x: spot.x, y: spot.y, w: size, h: size, angle: 0, page: pg } });
+    renderMedia(name);
+    scheduleAutosave();
+  };
+  fr.readAsDataURL(file);
+}
+
+/* ============================================================
+   СВОИ ШРИФТЫ
+   Хранение: папка font/ — сам файл шрифта в его формате
+   (ttf/otf/woff/woff2) + рядом .js с тем же именем, где
+   записано название шрифта (family) и как его использовать
+   для отображения (font-family).
+   Удаление: окно со списком шрифтов и галочками; шрифт
+   выгружается, пункт исчезает из списка, а все следы в тексте
+   (font-family у фрагментов) убираются.
+   Добавление: кнопкой «Шрифт+» или перетаскиванием файла
+   шрифта мышкой прямо на страницу.
+   Одинаковые названия запрещены.
+   ============================================================ */
+const customFonts = new Map(); // ключ: имя без расширения в нижнем регистре
+
+function fontNameTaken(base) {
+  const b = base.toLowerCase();
+  for (const k of customFonts.keys()) if (k.toLowerCase() === b) return true;
+  return false;
+}
+
+function addFontOption(family) {
+  if ([...fontSel.options].some(o => o.value === family)) return;
+  const o = document.createElement('option');
+  o.value = family;
+  o.textContent = family;
+  o.style.fontFamily = "'" + family + "'";
+  o.dataset.custom = '1'; // пометка: это свой шрифт
+  fontSel.append(o);
+}
+
+// регистрация шрифта из байтов (архив, автосохранение)
+async function registerFontData(file, bytes, meta) {
+  const base = file.replace(/\.[^.]+$/, '');
+  const family = (meta && meta.family) || base;
+  const mime = FONT_MIME[ext(file)] || 'font/ttf';
+  try {
+    const face = new FontFace(family, bytes.buffer ? bytes.buffer.slice(0) : new Uint8Array(bytes).buffer, { display: 'swap' });
+    await face.load();
+    document.fonts.add(face);
+    customFonts.set(base.toLowerCase(), { family, file, mime, bytes, face });
+    addFontOption(family);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+$('btnFontAdd').addEventListener('click', () => $('fontInput').click());
+$('fontInput').addEventListener('change', e => {
+  for (const f of e.target.files) addFontFile(f);
+  e.target.value = '';
+});
+async function addFontFile(file) {
+  const e_ = ext(file.name);
+  if (!FONT_MIME[e_]) {
+    alert('Поддерживаются шрифты: ttf, otf, woff, woff2');
+    return;
+  }
+  const base = safeName(file.name.replace(/\.[^.]+$/, ''));
+  if (fontNameTaken(base)) {
+    alert('Шрифт с таким названием уже есть — используйте другое имя.');
+    return;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    const face = new FontFace(base, buf, { display: 'swap' });
+    await face.load();
+    document.fonts.add(face);
+    customFonts.set(base.toLowerCase(), {
+      family: base, file: base + '.' + e_,
+      mime: FONT_MIME[e_], bytes: new Uint8Array(buf), face
+    });
+    addFontOption(base);
+    scheduleAutosave();
+  } catch (err) {
+    alert('Не удалось загрузить шрифт: ' + file.name);
+  }
+}
+
+// выметание всех следов шрифта из текста страниц
+function scrubFontFromDoc(family) {
+  const f = family.toLowerCase();
+  for (const s of sheets) {
+    const els = s.doc.querySelectorAll('[style*="font-family"], [face]');
+    els.forEach(el => {
+      let hit = false;
+      if (el.style && el.style.fontFamily && el.style.fontFamily.toLowerCase().includes(f)) {
+        el.style.removeProperty('font-family');
+        hit = true;
+      }
+      if (el.getAttribute && el.getAttribute('face') &&
+          el.getAttribute('face').toLowerCase().includes(f)) {
+        el.removeAttribute('face');
+        hit = true;
+      }
+      // пустой span после чистки — раскрываем, чтобы не было «невидимых» обёрток
+      if (hit && el.tagName === 'SPAN' && !el.getAttribute('style')) {
+        const parent = el.parentNode;
+        if (parent) {
+          while (el.firstChild) parent.insertBefore(el.firstChild, el);
+          parent.removeChild(el);
+        }
+      }
+    });
+    scheduleAutosave();
+  }
+}
+
+/* ---------- окно удаления шрифтов (список с галочками) ---------- */
+$('btnFontDel').addEventListener('click', openFontModal);
+
+function openFontModal() {
+  const names = [...customFonts.values()].map(f => f.family);
+  if (!names.length) {
+    alert('Свои шрифты пока не добавлены.');
+    return;
+  }
+  const list = $('fontList');
+  list.innerHTML = '';
+  names.sort((a, b) => a.localeCompare(b, 'ru')).forEach(fam => {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = fam;
+    const span = document.createElement('span');
+    span.textContent = fam;
+    span.style.fontFamily = "'" + fam + "'"; // название видно самим шрифтом
+    label.append(cb, span);
+    list.append(label);
+  });
+  $('fontModal').classList.remove('hidden');
+}
+
+$('fontDelCancel').addEventListener('click', closeFontModal);
+$('fontModal').addEventListener('pointerdown', e => {
+  if (e.target === $('fontModal')) closeFontModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('fontModal').classList.contains('hidden')) closeFontModal();
+});
+
+function closeFontModal() {
+  $('fontModal').classList.add('hidden');
+  const d = activeDoc();
+  if (d) d.focus();
+}
+
+$('fontDelOk').addEventListener('click', () => {
+  const checked = [...$('fontList').querySelectorAll('input:checked')]
+    .map(cb => cb.value);
+  if (!checked.length) { closeFontModal(); return; }
+  const listing = checked.join(', ');
+  if (!confirm('Удалить шрифт' + (checked.length > 1 ? 'ы' : '') +
+      ' «' + listing + '»? Все его следы будут выметены из текста.')) return;
+
+  for (const fam of checked) {
+    const f = customFonts.get(fam.toLowerCase());
+    if (!f) continue;
+    try { document.fonts.delete(f.face); } catch (err) {}
+    customFonts.delete(fam.toLowerCase());
+    [...fontSel.options].forEach(o => { if (o.value === f.family) o.remove(); });
+    scrubFontFromDoc(f.family);
+  }
+  closeFontModal();
+  scheduleAutosave();
+});
+
+function clearCustomFonts() {
+  for (const f of customFonts.values()) {
+    try { document.fonts.delete(f.face); } catch (e) {}
+  }
+  customFonts.clear();
+  [...fontSel.options].forEach(o => {
+    if (o.dataset.custom) o.remove();
+  });
+}
+
+/* ============================================================
+   ВСТРОЕННАЯ ZIP-БИБЛИОТЕКА (без внешних зависимостей)
+   Запись: Store + Deflate + ZipCrypto (при заданном пароле)
+   Чтение: любые ZIP, включая ZIP64, кириллицу,
+   ZipCrypto и WinZip AES-128/192/256 (AE-1/AE-2)
+   ============================================================ */
+const ZIP = (() => {
+
+  /* --- базовые чтения little-endian --- */
+  const u16 = (d, p) => d[p] | d[p + 1] << 8;
+  const u32 = (d, p) => (d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24) >>> 0;
+  const u64 = (d, p) => u32(d, p) + u32(d, p + 4) * 0x100000000;
+
+  function concat(list) {
+    let n = 0;
+    for (const c of list) n += c.length;
+    const out = new Uint8Array(n);
+    let p = 0;
+    for (const c of list) { out.set(c, p); p += c.length; }
+    return out;
+  }
+
+  /* --- CRC32 --- */
+  const CRC_T = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c;
+    }
+    return t;
+  })();
+  function crc32(d) {
+    let c = ~0;
+    for (let i = 0; i < d.length; i++) c = CRC_T[(c ^ d[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+
+  /* --- время в формате DOS --- */
+  function dosNow() {
+    const d = new Date();
+    return {
+      t: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+      dt: (((d.getFullYear() - 1980) & 0x7f) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+    };
+  }
+
+  /* --- сжатие: CompressionStream (настоящий zlib), запаска — свой DEFLATE --- */
+  async function deflateBrowser(data) {
+    const cs = new CompressionStream('deflate-raw');
+    const st = new Blob([data]).stream().pipeThrough(cs);
+    return new Uint8Array(await new Response(st).arrayBuffer());
+  }
+
+  async function compressBest(data) {
+    if (data.length < 64) return { method: 0, data };
+    let defl = null;
+    if (typeof CompressionStream !== 'undefined') {
+      try { defl = await deflateBrowser(data); }
+      catch (err) { defl = null; }
+    }
+    if (!defl && data.length <= 16 * 1024 * 1024) {
+      defl = deflateRaw(data);
+    }
+    if (defl && defl.length < data.length) return { method: 8, data: defl };
+    return { method: 0, data };
+  }
+
+  /* --- запасной DEFLATE (RFC 1951, фиксированный Хаффман) --- */
+  const LEN_BASE  = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const LEN_EXTRA = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const DIST_EXTRA= [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+
+  function deflateRaw(data) {
+    const bytes = [];
+    let acc = 0, accN = 0;
+    const wb = (v, n) => {
+      acc |= (v & ((1 << n) - 1)) << accN;
+      accN += n;
+      while (accN >= 8) { bytes.push(acc & 255); acc >>>= 8; accN -= 8; }
+    };
+    const wc = (code, len) => {
+      for (let b = len - 1; b >= 0; b--) wb((code >>> b) & 1, 1);
+    };
+    const emitSym = s => {
+      if (s <= 143) wc(0x30 + s, 8);
+      else if (s <= 255) wc(0x190 + s - 144, 9);
+      else if (s <= 279) wc(s - 256, 7);
+      else wc(0xC0 + s - 280, 8);
+    };
+
+    wb(1, 1);   // BFINAL
+    wb(1, 2);   // BTYPE = 01
+
+    const N = data.length;
+    const head = new Int32Array(1 << 15).fill(-1);
+    const prev = new Int32Array(Math.max(1, N));
+    const hash = i => ((data[i] << 10) ^ (data[i + 1] << 5) ^ data[i + 2]) & 0x7FFF;
+
+    let i = 0;
+    while (i < N) {
+      if (i + 2 >= N) { emitSym(data[i]); i++; continue; }
+      const h = hash(i);
+      let bestLen = 0, bestDist = 0;
+      let cand = head[h];
+      const maxLen = Math.min(258, N - i);
+      let tries = 32;
+      while (cand >= 0 && i - cand <= 32768 && tries-- > 0) {
+        let l = 0;
+        while (l < maxLen && data[cand + l] === data[i + l]) l++;
+        if (l > bestLen) { bestLen = l; bestDist = i - cand; if (l >= maxLen) break; }
+        cand = prev[cand];
+      }
+      if (bestLen >= 3) {
+        let s = LEN_BASE.length - 1;
+        while (LEN_BASE[s] > bestLen) s--;
+        emitSym(257 + s);
+        if (LEN_EXTRA[s]) wb(bestLen - LEN_BASE[s], LEN_EXTRA[s]);
+        let d = DIST_BASE.length - 1;
+        while (DIST_BASE[d] > bestDist) d--;
+        wc(d, 5);
+        if (DIST_EXTRA[d]) wb(bestDist - DIST_BASE[d], DIST_EXTRA[d]);
+        for (let k = 0; k < bestLen; k++) {
+          const p = i + k;
+          if (p + 2 < N) { const hh = hash(p); prev[p] = head[hh]; head[hh] = p; }
+        }
+        i += bestLen;
+      } else {
+        emitSym(data[i]);
+        prev[i] = head[h]; head[h] = i;
+        i++;
+      }
+    }
+    emitSym(256);
+    if (accN > 0) bytes.push(acc & 255);
+    return new Uint8Array(bytes);
+  }
+
+  /* --- ZipCrypto (классическое шифрование PKWARE, бит 0) --- */
+  function initKeys(pwBytes) {
+    const keys = new Uint32Array([0x12345678, 0x23456789, 0x34567890]);
+    for (let i = 0; i < pwBytes.length; i++) updateKeys(keys, pwBytes[i]);
+    return keys;
+  }
+  function updateKeys(keys, c) {
+    keys[0] = (CRC_T[(keys[0] ^ c) & 255] ^ (keys[0] >>> 8)) >>> 0;
+    keys[1] = (keys[1] + (keys[0] & 255)) >>> 0;
+    keys[1] = (Math.imul(keys[1], 134775813) + 1) >>> 0;
+    keys[2] = (CRC_T[(keys[2] ^ (keys[1] >>> 24)) & 255] ^ (keys[2] >>> 8)) >>> 0;
+  }
+  function cryptoByte(keys) {
+    const t = (keys[2] | 2) & 0xffff;
+    return (Math.imul(t, t ^ 1) >>> 8) & 0xff;
+  }
+  function zipCrypt(keys, data) {
+    const out = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) {
+      out[i] = data[i] ^ cryptoByte(keys);
+      updateKeys(keys, data[i]);
+    }
+    return out;
+  }
+  function zipDecrypt(keys, data) {
+    const out = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) {
+      const b = data[i] ^ cryptoByte(keys);
+      out[i] = b;
+      updateKeys(keys, b);
+    }
+    return out;
+  }
+
+  /* --- SHA-1 и SHA-256 (чистый JS, для WinZip AES) --- */
+  function sha1(d) {
+    const l = d.length;
+    const bl = (((l + 9) >> 6) + 1) << 6;
+    const m = new Uint8Array(bl);
+    m.set(d); m[l] = 0x80;
+    const bitLen = l * 8;
+    m[bl - 4] = (bitLen >>> 24) & 255; m[bl - 3] = (bitLen >>> 16) & 255;
+    m[bl - 2] = (bitLen >>> 8) & 255;  m[bl - 1] = bitLen & 255;
+    let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+    const w = new Uint32Array(80);
+    for (let off = 0; off < bl; off += 64) {
+      for (let i = 0; i < 16; i++)
+        w[i] = (m[off + 4*i] << 24 | m[off + 4*i + 1] << 16 | m[off + 4*i + 2] << 8 | m[off + 4*i + 3]) >>> 0;
+      for (let i = 16; i < 80; i++) {
+        const x = w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16];
+        w[i] = (x << 1 | x >>> 31) >>> 0;
+      }
+      let a = h0, b = h1, c = h2, dd = h3, e = h4;
+      for (let i = 0; i < 80; i++) {
+        let f, k;
+        if (i < 20)      { f = (b & c) | (~b & dd); k = 0x5A827999; }
+        else if (i < 40) { f = b ^ c ^ dd;          k = 0x6ED9EBA1; }
+        else if (i < 60) { f = (b & c) | (b & dd) | (c & dd); k = 0x8F1BBCDC; }
+        else             { f = b ^ c ^ dd;          k = 0xCA62C1D6; }
+        const t = (((a << 5 | a >>> 27) >>> 0) + f + e + k + w[i]) >>> 0;
+        e = dd; dd = c; c = (b << 30 | b >>> 2) >>> 0; b = a; a = t;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + dd) >>> 0; h4 = (h4 + e) >>> 0;
+    }
+    const out = new Uint8Array(20);
+    const hs = [h0, h1, h2, h3, h4];
+    for (let i = 0; i < 5; i++) {
+      out[4*i] = hs[i] >>> 24; out[4*i+1] = (hs[i] >>> 16) & 255;
+      out[4*i+2] = (hs[i] >>> 8) & 255; out[4*i+3] = hs[i] & 255;
+    }
+    return out;
+  }
+
+  const SHA_K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ]);
+
+  function sha256(d) {
+    const l = d.length;
+    const bl = (((l + 9) >> 6) + 1) << 6;
+    const m = new Uint8Array(bl);
+    m.set(d); m[l] = 0x80;
+    const bitLen = l * 8;
+    m[bl - 4] = (bitLen >>> 24) & 255; m[bl - 3] = (bitLen >>> 16) & 255;
+    m[bl - 2] = (bitLen >>> 8) & 255;  m[bl - 1] = bitLen & 255;
+    const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+                               0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let off = 0; off < bl; off += 64) {
+      for (let i = 0; i < 16; i++)
+        w[i] = (m[off + 4*i] << 24 | m[off + 4*i + 1] << 16 | m[off + 4*i + 2] << 8 | m[off + 4*i + 3]) >>> 0;
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i-15], 7) ^ rotr(w[i-15], 18) ^ (w[i-15] >>> 3);
+        const s1 = rotr(w[i-2], 17) ^ rotr(w[i-2], 19) ^ (w[i-2] >>> 10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+      }
+      let a = H[0], b = H[1], c = H[2], dd = H[3], e = H[4], f = H[5], g = H[6], hh = H[7];
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        hh = g; g = f; f = e; e = (dd + t1) >>> 0;
+        dd = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + dd) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + hh) >>> 0;
+    }
+    const out = new Uint8Array(32);
+    for (let i = 0; i < 8; i++) {
+      out[4*i] = H[i] >>> 24; out[4*i+1] = (H[i] >>> 16) & 255;
+      out[4*i+2] = (H[i] >>> 8) & 255; out[4*i+3] = H[i] & 255;
+    }
+    return out;
+  }
+
+  function hmacSha1(key, msg) {
+    if (key.length > 64) key = sha1(key);
+    const kp = new Uint8Array(64); kp.set(key);
+    const o = new Uint8Array(64), i = new Uint8Array(64);
+    for (let j = 0; j < 64; j++) { o[j] = kp[j] ^ 0x5c; i[j] = kp[j] ^ 0x36; }
+    return sha1(concat([o, sha1(concat([i, msg]))]));
+  }
+  function hmacSha256(key, msg) {
+    if (key.length > 64) key = sha256(key);
+    const kp = new Uint8Array(64); kp.set(key);
+    const o = new Uint8Array(64), i = new Uint8Array(64);
+    for (let j = 0; j < 64; j++) { o[j] = kp[j] ^ 0x5c; i[j] = kp[j] ^ 0x36; }
+    return sha256(concat([o, sha256(concat([i, msg]))]));
+  }
+
+  /* --- PBKDF2-HMAC-SHA1, 1000 итераций (как в WinZip AES) --- */
+  function pbkdf2Sha1(pw, salt, iter, dkLen) {
+    const hLen = 20;
+    const numBlocks = Math.ceil(dkLen / hLen);
+    const out = new Uint8Array(numBlocks * hLen);
+    for (let b = 1; b <= numBlocks; b++) {
+      const inner = new Uint8Array(salt.length + 4);
+      inner.set(salt);
+      inner[salt.length] = (b >>> 24) & 255;
+      inner[salt.length + 1] = (b >>> 16) & 255;
+      inner[salt.length + 2] = (b >>> 8) & 255;
+      inner[salt.length + 3] = b & 255;
+      let u = hmacSha1(pw, inner);
+      const acc = new Uint8Array(u);
+      for (let i = 1; i < iter; i++) {
+        u = hmacSha1(pw, u);
+        for (let j = 0; j < hLen; j++) acc[j] ^= u[j];
+      }
+      out.set(acc, (b - 1) * hLen);
+    }
+    return out.subarray(0, dkLen);
+  }
+
+  /* --- AES 128/192/256, шифрование блока (для CTR) --- */
+  const AES_SBOX = new Uint8Array([
+    0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+    0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+    0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+    0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+    0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+    0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+    0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+    0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+    0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+    0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+    0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+    0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+    0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+    0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+    0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+    0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16
+  ]);
+  const AES_RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36,0x6c,0xd8,0xab,0x4d];
+
+  function aesKeySchedule(key) {
+    const nk = key.length >> 2, nr = nk + 6;
+    const w = new Uint32Array(4 * (nr + 1));
+    for (let i = 0; i < nk; i++)
+      w[i] = ((key[4*i] << 24) | (key[4*i+1] << 16) | (key[4*i+2] << 8) | key[4*i+3]) >>> 0;
+    const sub = x => ((AES_SBOX[(x >>> 24) & 255] << 24) | (AES_SBOX[(x >>> 16) & 255] << 16) |
+                      (AES_SBOX[(x >>> 8) & 255] << 8) | AES_SBOX[x & 255]) >>> 0;
+    for (let i = nk; i < w.length; i++) {
+      let t = w[i-1];
+      if (i % nk === 0) {
+        t = ((t << 8) | (t >>> 24)) >>> 0;
+        t = sub(t);
+        t = (t ^ (AES_RCON[i / nk - 1] << 24)) >>> 0;
+      } else if (nk > 6 && i % nk === 4) {
+        t = sub(t);
+      }
+      w[i] = (w[i-nk] ^ t) >>> 0;
+    }
+    return { w, nr };
+  }
+
+  const xt = x => ((x << 1) ^ ((x & 0x80) ? 0x1b : 0)) & 255;
+
+  function aesEncryptBlock(ks, src) {
+    const w = ks.w, nr = ks.nr;
+    const s = new Uint8Array(16), t = new Uint8Array(16);
+    for (let i = 0; i < 16; i++)
+      s[i] = src[i] ^ ((w[i >> 2] >>> (24 - (i & 3) * 8)) & 255);
+    for (let r = 1; r < nr; r++) {
+      for (let c = 0; c < 4; c++)
+        for (let rr = 0; rr < 4; rr++)
+          t[rr + 4*c] = AES_SBOX[s[rr + 4*((c + rr) % 4)]];
+      for (let c = 0; c < 4; c++) {
+        const a0 = t[4*c], a1 = t[4*c+1], a2 = t[4*c+2], a3 = t[4*c+3];
+        s[4*c]   = xt(a0) ^ (xt(a1) ^ a1) ^ a2 ^ a3;
+        s[4*c+1] = a0 ^ xt(a1) ^ (xt(a2) ^ a2) ^ a3;
+        s[4*c+2] = a0 ^ a1 ^ xt(a2) ^ (xt(a3) ^ a3);
+        s[4*c+3] = (xt(a0) ^ a0) ^ a1 ^ a2 ^ xt(a3);
+      }
+      for (let c = 0; c < 4; c++)
+        for (let rr = 0; rr < 4; rr++)
+          s[rr + 4*c] ^= (w[4*r + c] >>> (24 - rr * 8)) & 255;
+    }
+    for (let c = 0; c < 4; c++)
+      for (let rr = 0; rr < 4; rr++)
+        t[rr + 4*c] = AES_SBOX[s[rr + 4*((c + rr) % 4)]];
+    for (let c = 0; c < 4; c++)
+      for (let rr = 0; rr < 4; rr++)
+        s[rr + 4*c] = t[rr + 4*c] ^ ((w[4*nr + c] >>> (24 - rr * 8)) & 255);
+    return s;
+  }
+
+  // AES-CTR: счётчик из 16 байт, младший — последний, с 1
+  function aesCtr(key, data) {
+    const ks = aesKeySchedule(key);
+    const out = new Uint8Array(data.length);
+    const ctr = new Uint8Array(16);
+    ctr[15] = 1;
+    for (let p = 0; p < data.length; p += 16) {
+      const k = aesEncryptBlock(ks, ctr);
+      const n = Math.min(16, data.length - p);
+      for (let i = 0; i < n; i++) out[p + i] = data[p + i] ^ k[i];
+      for (let i = 15; i >= 0; i--) { ctr[i] = (ctr[i] + 1) & 255; if (ctr[i]) break; }
+    }
+    return out;
+  }
+
+  /* ================= ЗАПИСЬ АРХИВА ================= */
+  async function encode(entries, password) {
+    const enc = new TextEncoder();
+    const pwBytes = password ? enc.encode(password) : null;
+    const chunks = [], central = [];
+    const now = dosNow();
+    let offset = 0;
+    for (const e of entries) {
+      const pack = await compressBest(e.data);
+      const nameB = enc.encode(e.name);
+      const crc = crc32(e.data);
+
+      let payload = pack.data;
+      let flags = 0x0800;                    // флаг UTF-8 имён
+      if (pwBytes) {
+        const keys = initKeys(pwBytes);
+        const header = new Uint8Array(12);
+        crypto.getRandomValues(header.subarray(0, 11));
+        header[11] = (crc >>> 24) & 0xff;
+        payload = concat([zipCrypt(keys, header), zipCrypt(keys, payload)]);
+        flags |= 1;
+      }
+
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true);
+      h.setUint16(4, 20, true);
+      h.setUint16(6, flags, true);
+      h.setUint16(8, pack.method, true);   // 0 = store, 8 = deflate
+      h.setUint16(10, now.t, true); h.setUint16(12, now.dt, true);
+      h.setUint32(14, crc, true);
+      h.setUint32(18, payload.length, true);
+      h.setUint32(22, e.data.length, true);
+      h.setUint16(26, nameB.length, true);
+      h.setUint16(28, 0, true);
+      chunks.push(new Uint8Array(h.buffer), nameB, payload);
+      central.push({ nameB, crc, csize: payload.length, usize: e.data.length, method: pack.method, offset, flags });
+      offset += 30 + nameB.length + payload.length;
+    }
+    const cdStart = offset;
+    for (const c of central) {
+      const h = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x02014b50, true);
+      h.setUint16(4, 20, true); h.setUint16(6, 20, true);
+      h.setUint16(8, c.flags, true); h.setUint16(10, c.method, true);
+      h.setUint16(12, now.t, true); h.setUint16(14, now.dt, true);
+      h.setUint32(16, c.crc, true);
+      h.setUint32(20, c.csize, true); h.setUint32(24, c.usize, true);
+      h.setUint16(28, c.nameB.length, true);
+      h.setUint32(42, c.offset, true);
+      chunks.push(new Uint8Array(h.buffer), c.nameB);
+      offset += 46 + c.nameB.length;
+    }
+    const eo = new DataView(new ArrayBuffer(22));
+    eo.setUint32(0, 0x06054b50, true);
+    eo.setUint16(8, central.length, true);
+    eo.setUint16(10, central.length, true);
+    eo.setUint32(12, offset - cdStart, true);
+    eo.setUint32(16, cdStart, true);
+    chunks.push(new Uint8Array(eo.buffer));
+    return concat(chunks);
+  }
+
+  /* ================= ЧТЕНИЕ АРХИВА ================= */
+
+  function findEOCD(d) {
+    const lim = Math.max(0, d.length - 65535 - 22);
+    for (let i = d.length - 22; i >= lim; i--)
+      if (d[i] === 0x50 && d[i + 1] === 0x4b && d[i + 2] === 0x05 && d[i + 3] === 0x06) return i;
+    return -1;
+  }
+
+  async function inflate(method, data) {
+    if (method === 0) return data;
+    if (method === 8) {
+      if (typeof DecompressionStream === 'undefined')
+        throw new Error('Браузер не умеет распаковывать Deflate. Откройте Foxy txt в свежем Chrome.');
+      const st = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(st).arrayBuffer());
+    }
+    throw new Error('Метод сжатия ' + method + ' не поддерживается (нужен обычный ZIP: Store или Deflate)');
+  }
+
+  // ZIP64-поле в extra-блоке: [usize, csize, localOffset, диск]
+  function readZip64Extra(extra) {
+    let p = 0;
+    while (p + 4 <= extra.length) {
+      const id = u16(extra, p), len = u16(extra, p + 2);
+      if (id === 0x0001) {
+        const vals = [];
+        let q = p + 4;
+        const end = p + 4 + len;
+        while (q + 8 <= end) { vals.push(u64(extra, q)); q += 8; }
+        if (q + 4 === end) vals.push(u32(extra, q));
+        return vals;
+      }
+      p += 4 + len;
+    }
+    return null;
+  }
+
+  // WinZip AES extra-поле (0x9901): версия, 'AE', стойкость, реальный метод
+  function findAE(extra) {
+    let p = 0;
+    while (p + 4 <= extra.length) {
+      const id = u16(extra, p), len = u16(extra, p + 2);
+      if (id === 0x9901 && len >= 7) {
+        const q = p + 4;
+        if (extra[q + 2] === 0x41 && extra[q + 3] === 0x45) // 'AE'
+          return { version: u16(extra, q), strength: extra[q + 4], method: u16(extra, q + 5) };
+      }
+      p += 4 + len;
+    }
+    return null;
+  }
+
+  function decodeName(bytes, utf8Flag) {
+    try {
+      return new TextDecoder(utf8Flag ? 'utf-8' : 'windows-1251').decode(bytes);
+    } catch (e) {
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+  }
+
+  function pwError(msg, retry) {
+    const err = new Error(msg);
+    err.needPassword = true;
+    err.retry = !!retry;
+    return err;
+  }
+
+  // Расшифровка WinZip AES-записи (AE-1/AE-2, AES-128/192/256)
+  function aesDecryptEntry(pwBytes, ae, raw, csize) {
+    const keyLen = ae.strength === 1 ? 16 : ae.strength === 2 ? 24 : 32;
+    const saltLen = keyLen >> 1;
+    if (csize < saltLen + 12) throw new Error('Архив повреждён: слишком короткая AES-запись');
+    const salt = raw.subarray(0, saltLen);
+    const enc  = raw.subarray(saltLen, csize - 10);   // [pw-verify(2)] + [сжатые данные]
+    const auth = raw.subarray(csize - 10, csize);     // 10-байтовый код аутентификации
+
+    // варианты кодировки пароля: UTF-8 (по спецификации) и запасной UTF-16LE
+    const pwVariants = [pwBytes];
+    const pw16 = new Uint8Array(pwBytes.length * 2);
+    for (let i = 0; i < pwBytes.length; i++) { pw16[2*i] = pwBytes[i]; pw16[2*i + 1] = 0; }
+    pwVariants.push(pw16);
+
+    let lastErr = null;
+    for (const pw of pwVariants) {
+      try {
+        const dk = pbkdf2Sha1(pw, salt, 1000, keyLen * 2 + 2);
+        const encKey = dk.subarray(0, keyLen);
+        const macKey = dk.subarray(keyLen, keyLen * 2);
+        const pwCheck = dk.subarray(keyLen * 2, keyLen * 2 + 2);
+        const hm = (ae.version === 1 ? hmacSha1 : hmacSha256)(macKey, enc);
+        for (let i = 0; i < 10; i++) if (hm[i] !== auth[i]) throw pwError('Неверный пароль', true);
+        const dec = aesCtr(encKey, enc);
+        if (dec[0] !== pwCheck[0] || dec[1] !== pwCheck[1])
+          throw pwError('Неверный пароль', true);
+        return { method: ae.method || 8, plain: dec.subarray(2) };
+      } catch (e) {
+        lastErr = e;
+        if (e && e.needPassword) continue;
+        throw e;
+      }
+    }
+    throw lastErr;
+  }
+
+  async function read(d, password) {
+    const eocd = findEOCD(d);
+    if (eocd < 0) throw new Error('Это не ZIP-архив');
+    let count = u16(d, eocd + 10);
+    let cdOff = u32(d, eocd + 16);
+
+    // ZIP64: ищем локатор перед EOCD
+    const loc = eocd - 20;
+    if (loc >= 0 && u32(d, loc) === 0x07064b50) {
+      const z64 = u64(d, loc + 8);
+      if (z64 >= 0 && z64 + 56 <= d.length && u32(d, z64) === 0x06064b50) {
+        count = u64(d, z64 + 32);
+        cdOff = u64(d, z64 + 48);
+      }
+    }
+
+    const pwBytes = password ? new TextEncoder().encode(password) : null;
+    const files = new Map();
+    let off = cdOff;
+    for (let i = 0; i < count; i++) {
+      if (off + 46 > d.length || u32(d, off) !== 0x02014b50) break;
+      const flags = u16(d, off + 8);
+      const method = u16(d, off + 10);
+      const dosTime = u16(d, off + 12);
+      let csize = u32(d, off + 20);
+      let usize = u32(d, off + 24);
+      const crc = u32(d, off + 16);
+      const nameLen = u16(d, off + 28), extraLen = u16(d, off + 30), commLen = u16(d, off + 32);
+      let lfhOff = u32(d, off + 42);
+      const nameBytes = d.subarray(off + 46, off + 46 + nameLen);
+      const extra = d.subarray(off + 46 + nameLen, off + 46 + nameLen + extraLen);
+      off += 46 + nameLen + extraLen + commLen;
+
+      const name = decodeName(nameBytes, flags & 0x800);
+      if (name.endsWith('/')) continue;                 // папка — пропускаем
+
+      const ae = findAE(extra);
+      const isEnc = (flags & 1) !== 0 || method === 99; // 99 = WinZip AES
+      if (isEnc && !pwBytes) throw pwError('Архив защищён паролем', false);
+
+      // ZIP64: подставляем настоящие размеры вместо 0xFFFFFFFF
+      const z64 = readZip64Extra(extra);
+      if (z64) {
+        let k = 0;
+        if (usize === 0xFFFFFFFF) usize = z64[k++];
+        if (csize === 0xFFFFFFFF) csize = z64[k++];
+        if (lfhOff === 0xFFFFFFFF) lfhOff = z64[k++];
+      }
+
+      // локальный заголовок — там же уточняем, где начинаются данные
+      if (lfhOff + 30 > d.length || u32(d, lfhOff) !== 0x04034b50)
+        throw new Error('Архив повреждён: запись "' + name + '"');
+      const lNameLen = u16(d, lfhOff + 26), lExtraLen = u16(d, lfhOff + 28);
+      const start = lfhOff + 30 + lNameLen + lExtraLen;
+      if (start + csize > d.length)
+        throw new Error('Архив повреждён: обрезан файл "' + name + '"');
+
+      let plain, realMethod = method;
+      if (method === 99) {
+        if (!ae) throw new Error('Неизвестное шифрование ZIP (метод 99) без AES-поля');
+        const dec = aesDecryptEntry(pwBytes, ae, d.subarray(start, start + csize), csize);
+        plain = dec.plain;
+        realMethod = dec.method;
+      } else if (flags & 1) {
+        if (csize < 12) throw new Error('Архив повреждён: запись "' + name + '"');
+        // Контрольный байт ZipCrypto:
+        // обычно — старший байт CRC, но если стоит бит 3
+        // (data descriptor) — старший байт времени
+        const checkByte = (flags & 0x0008) ? ((dosTime >>> 8) & 0xff) : ((crc >>> 24) & 0xff);
+        const keys = initKeys(pwBytes);
+        const head = zipDecrypt(keys, d.subarray(start, start + 12));
+        if (head[11] !== checkByte)
+          throw pwError('Неверный пароль', true);
+        plain = zipDecrypt(keys, d.subarray(start + 12, start + csize));
+      } else {
+        plain = d.subarray(start, start + csize);
+      }
+
+      files.set(name, inflate(realMethod, plain));
+    }
+    return Promise.all([...files].map(async ([n, p]) => [n, await p]))
+      .then(list => new Map(list));
+  }
+
+  return { encode, read };
+})();
+
+/* ---------- пароль архива ---------- */
+// Живёт только в памяти страницы: при перезагрузке сбрасывается,
+// в localStorage и в файл не пишется.
+let archivePassword = null;
+
+function passBtnState() {
+  const b = $('btnPass');
+  b.classList.toggle('active', !!archivePassword);
+  b.title = archivePassword
+    ? 'Пароль задан — .fox сохраняются зашифрованными. Нажмите, чтобы изменить.'
+    : 'Пароль архива';
+}
+
+function openPassModal() {
+  $('pass1').value = '';
+  $('pass2').value = '';
+  $('passErr').textContent = '';
+  $('passNote').textContent = archivePassword
+    ? 'Пароль уже установлен. Введите новый — он заменит старый при следующем сохранении.'
+    : 'Задайте пароль — им будут шифроваться сохранённые файлы .fox. Пароль никуда не записывается, держите его в голове.';
+  $('passModal').classList.remove('hidden');
+  $('pass1').focus();
+}
+function closePassModal() {
+  $('passModal').classList.add('hidden');
+  const d = activeDoc();
+  if (d) d.focus();
+}
+function checkPassesMatch() {
+  const p1 = $('pass1').value, p2 = $('pass2').value;
+  if (!p1 && !p2) { $('passErr').textContent = 'Введите пароль.'; return false; }
+  if (p1 !== p2)  { $('passErr').textContent = 'Пароли не совпадают — введите один и тот же пароль в оба поля.'; return false; }
+  return true;
+}
+function applyPassword() {
+  if (!checkPassesMatch()) return;
+  archivePassword = $('pass1').value;
+  passBtnState();
+  closePassModal();
+}
+function clearPassword() {
+  archivePassword = null;
+  passBtnState();
+  closePassModal();
+}
+
+$('btnPass').addEventListener('click', openPassModal);
+$('passOk').addEventListener('click', applyPassword);
+$('passCancel').addEventListener('click', closePassModal);
+$('passClear').addEventListener('click', clearPassword);
+$('passModal').addEventListener('pointerdown', e => {
+  if (e.target === $('passModal')) closePassModal();
+});
+['pass1', 'pass2'].forEach(id => {
+  $(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); applyPassword(); }
+    if (e.key === 'Escape') closePassModal();
+  });
+});
+passBtnState();
+
+/* ---------- текст страниц: склейка и разбор ---------- */
+function pagesToHTML() {
+  return sheets.map(s => s.doc.innerHTML).join(PAGE_MARK);
+}
+function htmlToPages(html) {
+  if (!sheets.length) addPage(0);
+  const parts = html.split(PAGE_MARK);
+  const list = parts.length ? parts : [''];
+  // пересоздаём листы под нужное количество
+  while (sheets.length > 1) {
+    const last = sheets[sheets.length - 1];
+    last.el.remove(); last.gap.remove();
+    sheets.pop();
+  }
+  renumber();
+  for (let i = 0; i < list.length; i++) {
+    if (i === 0) {
+      sheets[0].doc.innerHTML = list[0];
+    } else {
+      const idx = addPage(i - 1);
+      sheets[idx].doc.innerHTML = list[i];
+    }
+  }
+  renumber();
+  curPage = 0;
+}
+
+/* ---------- сохранение и открытие .fox ---------- */
+function download(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+$('btnSave').addEventListener('click', saveFox);
+async function saveFox() {
+  clearFind(); // подсветка поиска не должна попасть в файл
+  docName = safeName($('docTitle').value);
+  $('docTitle').value = docName;
+  const entries = [];
+
+  // все страницы одним файлом, разделённые PAGE_MARK
+  entries.push({
+    name: 'txt/' + docName + '.txt',
+    data: new TextEncoder().encode(pagesToHTML())
+  });
+
+  for (const [name, item] of images) {
+    const kind = item.kind || 'img';
+    const dir = dirFor(kind);
+    entries.push({ name: dir + name, data: item.bytes });
+    const base = name.replace(/\.[^.]+$/, '');
+    const js = 'var MEDIA_META = ' + JSON.stringify({ kind, meta: item.meta }) + ';';
+    entries.push({ name: dir + base + '.js', data: new TextEncoder().encode(js) });
+  }
+
+  // свои шрифты: сам файл в font/ + описание (.js) рядом
+  for (const [, f] of customFonts) {
+    entries.push({ name: 'font/' + f.file, data: f.bytes });
+    const js = '// Шрифт: ' + f.family + '\n' +
+      '// Использовать: font-family: \'' + f.family + '\'\n' +
+      'var FONT_META = ' + JSON.stringify({ family: f.family, file: f.file, mime: f.mime }) + ';';
+    entries.push({
+      name: 'font/' + f.file.replace(/\.[^.]+$/, '') + '.js',
+      data: new TextEncoder().encode(js)
+    });
+  }
+
+  // Если пароль задан — весь архив шифруется ZipCrypto
+  const zip = await ZIP.encode(entries, archivePassword);
+  download(new Blob([zip], { type: 'application/octet-stream' }), docName + '.fox');
+  autosave();
+}
+
+$('btnOpen').addEventListener('click', () => $('foxInput').click());
+$('foxInput').addEventListener('change', e => { if (e.target.files[0]) openFox(e.target.files[0]); e.target.value = ''; });
+
+$('btnView').addEventListener('click', () => setMode(true));
+$('btnEdit').addEventListener('click', () => setMode(false));
+
+async function openFox(file) {
+  const d = new Uint8Array(await file.arrayBuffer());
+  let files = null, pw = null;
+
+  // Если архив запаролен — спрашиваем пароль с повторами при ошибке
+  while (files === null) {
+    try {
+      files = await ZIP.read(d, pw);
+    } catch (err) {
+      if (err && err.needPassword) {
+        const msg = err.retry
+          ? 'Неверный пароль. Введите пароль ещё раз (или «Отмена», чтобы выйти):'
+          : 'Этот архив защищён паролем. Введите пароль:';
+        pw = prompt(msg);
+        if (pw === null) { alert('Отменено: без пароля такой архив не открыть.'); return; }
+        if (pw === '') pw = null;
+      } else {
+        alert(err.message);
+        return;
+      }
+    }
+  }
+
+  selectWrap(null);
+  clearFind();
+  images.clear();
+  for (const s of sheets) s.layer.innerHTML = '';
+  clearCustomFonts(); // старые свои шрифты — долой перед загрузкой новых
+  let loaded = false;
+
+  for (const [name, data] of files) {
+    if (/^txt\/.+\.txt$/.test(name)) {
+      docName = safeName(name.slice(4).replace(/\.txt$/i, ''));
+      $('docTitle').value = docName;
+      htmlToPages(new TextDecoder().decode(data));
+      loaded = true;
+    }
+  }
+  if (!loaded) htmlToPages('');
+
+  for (const [name, data] of files) {
+    for (const { dir, kind } of DIR_KIND) {
+      if (name.startsWith(dir) && !name.endsWith('.js') && !name.endsWith('.all')) {
+        const fname = name.slice(dir.length);
+        const defSize = kind === 'aud' ? 120 : 240;
+        images.set(fname, {
+          kind, bytes: data,
+          meta: { name: fname, x: 30, y: 30, w: defSize, h: kind === 'aud' ? defSize : 180, angle: 0, page: 0 }
+        });
+      }
+    }
+  }
+
+  // Чужой ZIP: тянем картинки/видео/звук по расширению
+  if (!images.size) {
+    for (const [name, data] of files) {
+      const base = name.split('/').pop();
+      if (!base || /\.(js|txt|all)$/i.test(base)) continue;
+      const mime = MIME[ext(base)];
+      if (!mime) continue;
+      const kind = /^image\//.test(mime) ? 'img' : /^video\//.test(mime) ? 'vid' : /^audio\//.test(mime) ? 'aud' : null;
+      if (!kind) continue;
+      const defSize = kind === 'aud' ? 120 : 240;
+      const uniq = uniqueName(base);
+      images.set(uniq, {
+        kind, bytes: data,
+        meta: { name: uniq, x: 30, y: 30, w: defSize, h: kind === 'aud' ? defSize : 180, angle: 0, page: 0 }
+      });
+    }
+  }
+
+  // МЕТА медиа
+  for (const [name, data] of files) {
+    if (!name.endsWith('.js')) continue;
+    for (const { dir } of DIR_KIND) {
+      if (!name.startsWith(dir)) continue;
+      const m = new TextDecoder().decode(data).match(/\{[\s\S]*\}/);
+      if (!m) break;
+      try {
+        const parsed = JSON.parse(m[0]);
+        const kind = parsed.kind || 'img';
+        const meta = parsed.meta || parsed;
+        const item = images.get(meta.name);
+        if (item) {
+          item.kind = kind;
+          item.meta = {
+            name: meta.name, x: meta.x, y: meta.y, w: meta.w, h: meta.h,
+            angle: typeof meta.angle === 'number' ? meta.angle : 0,
+            page: typeof meta.page === 'number' ? Math.min(meta.page, sheets.length - 1) : 0
+          };
+        }
+      } catch (e) {}
+      break;
+    }
+  }
+
+  // СВОИ ШРИФТЫ из архива: font/*.js — описания, font/*.<ext> — сами шрифты
+  const fontMetas = new Map();
+  for (const [name, data] of files) {
+    if (name.startsWith('font/') && /\.js$/i.test(name)) {
+      const m = new TextDecoder().decode(data).match(/\{[\s\S]*\}/);
+      if (!m) continue;
+      try {
+        fontMetas.set(name.slice(5).replace(/\.js$/i, ''), JSON.parse(m[0]));
+      } catch (e) {}
+    }
+  }
+  for (const [name, data] of files) {
+    if (!name.startsWith('font/')) continue;
+    const fname = name.slice(5);
+    if (/\.js$/i.test(fname)) continue;
+    if (!FONT_MIME[ext(fname)]) continue;
+    const meta = fontMetas.get(fname.replace(/\.[^.]+$/, ''));
+    await registerFontData(fname, data, meta);
+  }
+
+  if (!loaded) {
+    for (const [name, data] of files) {
+      if (/^txt\/.+\.all$/.test(name)) {
+        try {
+          const pack = JSON.parse(new TextDecoder().decode(data));
+          docName = safeName(pack.title || 'document');
+          $('docTitle').value = docName;
+          htmlToPages(pack.html || '');
+          for (const it of pack.metas || []) {
+            const existing = images.get(it.meta.name);
+            if (existing) {
+              existing.kind = it.kind || 'img';
+              existing.meta = it.meta;
+            }
+          }
+        } catch (err) {}
+        break;
+      }
+    }
+  }
+
+  for (const name of images.keys()) renderMedia(name);
+  paginateAll(0, true); // старые файлы, где текст вылезал за лист, раскладываем заново
+  curDocId = null;          // открытый файл попадёт в библиотеку как отдельный документ
+  scheduleAutosave();
+  setMode(true); // после открытия файла — режим наблюдения
+  showEditor();
+}
+
+/* ---------- перетаскивание файлов с компьютера ---------- */
+function pageUnder(e) {
+  for (let i = 0; i < sheets.length; i++) {
+    const r = sheets[i].el.getBoundingClientRect();
+    if (e.clientY >= r.top && e.clientY <= r.bottom) return i;
+  }
+  // курсор между листами — берём ближайший по вертикали
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < sheets.length; i++) {
+    const r = sheets[i].el.getBoundingClientRect();
+    const d = e.clientY < r.top ? r.top - e.clientY : e.clientY - r.bottom;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+// точка, куда бросили файл: центр медиа ставим под курсором, не вылезая за лист
+function spotAt(p, w, h, pg) {
+  let x = Math.round(p.x - w / 2);
+  let y = Math.round(p.y - h / 2);
+  x = Math.max(0, Math.min(x, 794 - w));
+  y = Math.max(0, Math.min(y, 1123 - h));
+  const cand = { name: '', x, y, w, h, angle: 0, page: pg };
+  if (!collides(cand, null)) return { x, y };
+  return findFreeSpot(w, h, pg); // место занято другим медиа — ищем свободное
+}
+
+// подсветка при перетаскивании
+let dragDepth = 0;
+document.addEventListener('dragenter', e => {
+  if (viewMode || !e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files')) return;
+  dragDepth++;
+  document.body.classList.add('dragover');
+});
+document.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) document.body.classList.remove('dragover');
+});
+document.addEventListener('dragover', e => {
+  if (!e.dataTransfer || ![...(e.dataTransfer.types || [])].includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = viewMode ? 'none' : 'copy';
+});
+document.addEventListener('drop', e => {
+  dragDepth = 0;
+  document.body.classList.remove('dragover');
+  if (viewMode || !e.dataTransfer) return;
+  const files = [...(e.dataTransfer.files || [])];
+  if (!files.length) return;
+  e.preventDefault();
+  const pg = pageUnder(e);
+  const pt = pagePoint(e, pg);
+  for (const f of files) {
+    const k = ext(f.name);
+    // шрифты: добавляем в список шрифтов, без позиции на странице
+    if (FONT_MIME[k]) { addFontFile(f); continue; }
+    const pos = { x: pt.x, y: pt.y, page: pg };
+    if (MIME[k] && /^image\//.test(MIME[k])) addPhoto(f, pos);
+    else if (MIME[k] && /^video\//.test(MIME[k])) addVideo(f, pos);
+    else if (MIME[k] && /^audio\//.test(MIME[k])) addAudio(f, pos);
+  }
+});
+
+/* ---------- автосохранение ---------- */
+let timer;
+function scheduleAutosave() { clearTimeout(timer); timer = setTimeout(autosave, 500); }
+pagesWrap.addEventListener('input', e => {
+  scheduleAutosave();
+  // при вводе и вставке текста запускаем автоперенос с последнего изменённого листа
+  const d = e.target.closest && e.target.closest('.pdoc');
+  const i = d  ? sheets.findIndex(s => s.doc === d) : 0;
+  schedulePagination(i < 0 ? 0 : i);
+});
+$('docTitle').addEventListener('input', e => { docName = safeName(e.target.value); scheduleAutosave(); });
+$('docTitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+
+function autosave() {
+  clearFind(); // в автосохранение тоже не тащим подсветку
+  saveCurrent(); // запись в библиотеку асинхронная — интерфейс не подвисает
+}
+
+async function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem('lemps_autosave') || 'null');
+    if (!s) return;
+    docName = safeName(s.title); $('docTitle').value = docName;
+    htmlToPages(s.html || '');
+    for (const it of s.imgs || []) {
+      if (it.font) {
+        // свои шрифты: регистрируем заново
+        if (!fontNameTaken(it.file.replace(/\.[^.]+$/, ''))) {
+          await registerFontData(it.file, dataURLToBytes(it.url), it);
+        }
+        continue;
+      }
+      if (typeof (it.meta && it.meta.page) !== 'number') it.meta.page = 0;
+      if (it.meta.page >= sheets.length) it.meta.page = 0;
+      images.set(it.name, {
+        kind: it.kind || 'img',
+        bytes: dataURLToBytes(it.url),
+        meta: it.meta
+      });
+      renderMedia(it.name);
+    }
+    paginateAll(0, true); // после восстановления раскладываем текст по листам заново
+  } catch (e) {}
+}
+
+addPage(0);   // хотя бы один лист до восстановления
+renumber();
+fitPages();
+
+/* ============================================================
+   ГЛАВНОЕ МЕНЮ И БИБЛИОТЕКА ДОКУМЕНТОВ
+   Документы хранятся в IndexedDB (асинхронно): каждый автосохранённый
+   файл живёт своей записью со страницами, медиа и шрифтами.
+   Все операции — async, поэтому обработка не подвешивает страницу.
+   ============================================================ */
+const DB_NAME = 'foxytxt', STORE_DOCS = 'docs';
+let curDocId = null;
+let inEditor = false; // в меню содержимое редактора — не текущий документ, сохранять его нельзя
+let idbPromise = null;
+
+function openDB() {
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore(STORE_DOCS, { keyPath: 'id' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return idbPromise;
+}
+function idbReq(req) {
+  return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+}
+async function idbStore(mode) {
+  const db = await openDB();
+  return db.transaction(STORE_DOCS, mode).objectStore(STORE_DOCS);
+}
+const idbAll   = async () => idbReq((await idbStore('readonly')).getAll());
+const idbGet   = async id => idbReq((await idbStore('readonly')).get(id));
+const idbPut   = async doc => idbReq((await idbStore('readwrite')).put(doc));
+const idbDel   = async id => idbReq((await idbStore('readwrite')).delete(id));
+
+function newId() {
+  return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+const yieldFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
+/* автосохранение текущего документа */
+let saving = false, saveAgain = false;
+function docIsEmpty() {
+  return !images.size && !customFonts.size &&
+    pagesToHTML().split(PAGE_MARK).join('').trim() === '';
+}
+async function saveCurrent() {
+  if (!inEditor) return; // защита от "воскрешения": в меню старое содержимое уже не активно
+  if (!curDocId && docIsEmpty()) return; // пустой черновик не засоряет библиотеку
+  if (saving) { saveAgain = true; return; }
+  saving = true;
+  try {
+    const media = [], fonts = [];
+    for (const [name, item] of images)
+      media.push({
+        name, kind: item.kind || 'img', meta: item.meta,
+        blob: new Blob([item.bytes], { type: MIME[ext(name)] || 'application/octet-stream' })
+      });
+    for (const [, f] of customFonts)
+      fonts.push({ file: f.file, family: f.family, mime: f.mime || 'font/ttf', blob: new Blob([f.bytes], { type: f.mime || 'font/ttf' }) });
+    const rec = {
+      id: curDocId || (curDocId = newId()),
+      title: docName,
+      updated: Date.now(),
+      html: pagesToHTML(),
+      prev: firstPageHTML().slice(0, 20000), // миниатюра первой страницы для карточки
+      media, fonts
+    };
+    await idbPut(rec);
+    flashSaved();
+  } catch (e) { /* хранилище недоступно — просто пропускаем сохранение */ }
+  saving = false;
+  if (saveAgain) { saveAgain = false; saveCurrent(); }
+}
+function firstPageHTML() {
+  return pagesToHTML().split(PAGE_MARK)[0] || '';
+}
+
+let saveIndTimer;
+function flashSaved() {
+  const el = $('saveInd');
+  el.classList.add('show');
+  clearTimeout(saveIndTimer);
+  saveIndTimer = setTimeout(() => el.classList.remove('show'), 1200);
+}
+function busy(on) { $('busy').classList.toggle('hidden', !on); }
+
+/* ---------- экраны ---------- */
+function showMenu() {
+  $('editor').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  curDocId = null;  // выход из документа: активной записи больше нет
+  inEditor = false;
+  renderMenu();
+}
+function showEditor() {
+  $('menu').classList.add('hidden');
+  $('editor').classList.remove('hidden');
+  inEditor = true;
+  fitPages();
+}
+
+/* ---------- карточки как в Samsung Notes ---------- */
+function fmtDate(t) {
+  const d = new Date(t);
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }) +
+    ', ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+function makeCard(d) {
+  const card = document.createElement('div');
+  card.className = 'ncard';
+  const cover = document.createElement('div');
+  cover.className = 'cover';
+  const prev = document.createElement('div');
+  prev.className = 'prevpage';
+  // слой медиа первой страницы: картинки, кадр видео, плитка звука
+  const layer = document.createElement('div');
+  layer.className = 'prevlayer';
+  let mediaCount = 0;
+  for (const m of d.media || []) {
+    const meta = m.meta || {};
+    if ((meta.page || 0) !== 0) continue;
+    mediaCount++;
+    const ph = document.createElement('div');
+    ph.className = 'pv-ph';
+    ph.style.left = (meta.x || 0) + 'px';
+    ph.style.top = (meta.y || 0) + 'px';
+    ph.style.width = (meta.w || 240) + 'px';
+    ph.style.height = (meta.h || 180) + 'px';
+    if (meta.angle) ph.style.transform = 'rotate(' + meta.angle + 'deg)';
+    try {
+      const url = URL.createObjectURL(m.blob);
+      cardURLs.push(url);
+      if ((m.kind || 'img') === 'vid') {
+        const v = document.createElement('video');
+        v.src = url + '#t=0.1'; v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+        const ov = document.createElement('div');
+        ov.className = 'pv-vidov'; ov.textContent = '▶';
+        ph.append(v, ov);
+      } else if ((m.kind || 'img') === 'aud') {
+        ph.classList.add('pv-aud');
+        const s = document.createElement('span'); s.textContent = '♪';
+        const cap = document.createElement('em'); cap.textContent = m.name || 'audio';
+        ph.append(s, cap);
+      } else {
+        const im = document.createElement('img');
+        im.src = url; im.alt = '';
+        ph.appendChild(im);
+      }
+      layer.appendChild(ph);
+    } catch (e) { mediaCount--; }
+  }
+  prev.appendChild(layer);
+  const tdiv = document.createElement('div');
+  tdiv.style.cssText = 'position:relative;z-index:1;';
+  try { tdiv.innerHTML = d.prev || ''; } catch (e) { tdiv.textContent = ''; }
+  if (!tdiv.textContent.trim() && !mediaCount) tdiv.innerHTML = '<div style="color:#aaa">Пустой документ</div>';
+  prev.appendChild(tdiv);
+  cover.appendChild(prev);
+  const del = document.createElement('button');
+  del.className = 'cdel';
+  del.textContent = '✕';
+  del.title = 'Удалить документ';
+  del.addEventListener('click', e => { e.stopPropagation(); delDoc(d.id); });
+  const name = document.createElement('div');
+  name.className = 'cname';
+  name.textContent = d.title || 'document';
+  const date = document.createElement('div');
+  date.className = 'cdate';
+  date.textContent = fmtDate(d.updated);
+  card.append(cover, del, name, date);
+  card.addEventListener('click', () => openDocRec(d.id));
+  return card;
+}
+function fitPreviews() {
+  const grid = $('grid');
+  for (const c of grid.children) {
+    const cov = c.querySelector && c.querySelector('.cover');
+    const pp = c.querySelector && c.querySelector('.prevpage');
+    if (cov && pp) pp.style.transform = 'scale(' + (cov.clientWidth / 794) + ')';
+  }
+}
+let cardURLs = []; // адреса миниатюр текущего набора карточек
+
+async function renderMenu() {
+  busy(true);
+  for (const u of cardURLs) { try { URL.revokeObjectURL(u); } catch (e) {} }
+  cardURLs = [];
+  let docs = [];
+  try { docs = await idbAll(); } catch (e) {}
+  docs.sort((a, b) => b.updated - a.updated);
+  const q = ($('menuSearch').value || '').trim().toLowerCase();
+  const grid = $('grid');
+  grid.innerHTML = '';
+  let shown = 0;
+  for (const d of docs) {
+    if (q && !(d.title || '').toLowerCase().includes(q)) continue;
+    grid.appendChild(makeCard(d));
+    if (++shown % 8 === 0) { await yieldFrame(); fitPreviews(); }
+  }
+  if (!shown) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = q ? 'Ничего не найдено' : 'Пока нет документов. Нажмите «+», чтобы создать первый.';
+    grid.appendChild(empty);
+  }
+  fitPreviews();
+  busy(false);
+}
+async function delDoc(id) {
+  if (!confirm('Удалить документ? Действие необратимо.')) return;
+  try { await idbDel(id); } catch (e) {}
+  renderMenu();
+}
+
+/* ---------- открытие документа из библиотеки ---------- */
+async function openDocRec(id) {
+  const d = await idbGet(id);
+  if (!d) return;
+  busy(true);
+  await yieldFrame();
+  try {
+    selectWrap(null);
+    clearFind();
+    images.clear();
+    for (const s of sheets) s.layer.innerHTML = '';
+    clearCustomFonts();
+    curDocId = d.id;
+    docName = safeName(d.title);
+    $('docTitle').value = docName;
+    htmlToPages(d.html || '');
+    for (const m of d.media || []) {
+      const bytes = new Uint8Array(await m.blob.arrayBuffer());
+      images.set(m.name, { kind: m.kind || 'img', bytes, meta: m.meta });
+      renderMedia(m.name);
+    }
+    for (const f of d.fonts || []) {
+      try { await registerFontData(f.file, new Uint8Array(await f.blob.arrayBuffer()), f); } catch (e) {}
+    }
+    paginateAll(0, true);
+    setMode(false); // открыли на редактирование
+    curPage = 0;
+    showEditor();
+    scheduleAutosave();
+  } finally { busy(false); }
+}
+
+/* ---------- новый документ ---------- */
+function newDoc() {
+  selectWrap(null);
+  clearFind();
+  images.clear();
+  for (const s of sheets) s.layer.innerHTML = '';
+  clearCustomFonts();
+  curDocId = newId();
+  docName = 'Новый документ';
+  $('docTitle').value = docName;
+  htmlToPages('');
+  setMode(false);
+  curPage = 0;
+  showEditor();
+  scheduleAutosave();
+  const d = activeDoc();
+  if (d) d.focus();
+}
+
+/* ---------- перенос старого автосохранения в библиотеку ---------- */
+async function migrateLegacy() {
+  try {
+    if (localStorage.getItem('lemps_migrated')) return;
+    localStorage.setItem('lemps_migrated', '1');
+    const s = JSON.parse(localStorage.getItem('lemps_autosave') || 'null');
+    if (!s || !s.html) return;
+    const docs = await idbAll();
+    if (docs.length) return; // библиотека уже есть — старый черновик не трогаем
+    const media = [], fonts = [];
+    for (const it of s.imgs || []) {
+      if (!it.url) continue;
+      const blob = await (await fetch(it.url)).blob();
+      if (it.font) fonts.push({ file: it.file, family: it.family, mime: it.mime, blob });
+      else media.push({ name: it.name, kind: it.kind || 'img', meta: it.meta, blob });
+    }
+    await idbPut({
+      id: newId(), title: safeName(s.title), updated: Date.now(),
+      html: s.html || '', prev: (s.html || '').split(PAGE_MARK)[0].slice(0, 20000),
+      media, fonts
+    });
+  } catch (e) {}
+}
+
+/* ---------- кнопки меню и панели ---------- */
+$('btnMenu').addEventListener('click', async () => { await saveCurrent(); showMenu(); });
+$('btnNew').addEventListener('click', () => { if (inEditor && curDocId) saveCurrent(); newDoc(); });
+$('menuImport').addEventListener('click', () => $('foxInput').click());
+$('menuSearch').addEventListener('input', () => renderMenu());
+
+window.addEventListener('beforeunload', () => {
+  // подстраховка сработает только для реально открытого документа —
+  // удалённый или уже сохранённый в меню файл повторно не вернётся
+  if (!inEditor || !curDocId) return;
+  try {
+    clearFind();
+    localStorage.setItem('lemps_autosave', JSON.stringify({ title: docName, html: pagesToHTML(), imgs: [] }));
+  } catch (e) {}
+  saveCurrent();
+});
+
+migrateLegacy().then(showMenu);
+
+// Ctrl+F — фокус в поле поиска
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    findInput.focus();
+    findInput.select();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault(); saveFox();
+  }
+  if (e.key === 'Escape' && selName) selectWrap(null);
+});
+</script>
+</body>
+</html>

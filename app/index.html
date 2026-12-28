@@ -22,15 +22,26 @@
   #bar button:hover { background: #eee; }
   #docTitle { width: 160px; font-weight: 600; }
   #color { padding: 1px; width: 34px; height: 28px; }
-  #btnPass.active {
-    background: #e8f6ec; border-color: #3faa5c;
-    color: #1e7a3c; font-weight: 600;
-  }
+  #dotsPass.active { background: #e8f6ec; }
+  #dotsPass.active svg { stroke: #1e7a3c; }
 
-  /* ПОИСК */
-  #findBox { display: flex; gap: 4px; align-items: center; }
-  #findText { width: 150px; }
-  #findCount { font: 12px system-ui; color: #555; min-width: 54px; text-align: center; }
+  /* ПОИСК: плавающая панель над клавиатурой */
+  #findBox {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: flex; gap: 6px; align-items: center;
+    background: #fff; border-top: 1px solid #ccc;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 8px rgba(0,0,0,.08);
+  }
+  #findBox.hidden { display: none; }
+  #findText { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; font: 15px system-ui; }
+  #findBox button {
+    padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px;
+    background: #fafafa; cursor: pointer; font: 15px system-ui;
+    touch-action: manipulation;
+  }
+  #findBox button:hover { background: #eee; }
+  #findCount { font: 12px system-ui; color: #555; min-width: 54px; text-align: center; white-space: nowrap; }
   mark.findhl { background: #ffe27a; color: inherit; }
   mark.findhl.cur { background: #ff9a3c; outline: 2px solid #e07b00; }
 
@@ -218,7 +229,7 @@
   }
 
   /* РЕЖИМ ПРОСМОТРА (поиск остаётся доступен) */
-  body.viewmode #bar > :not(#btnView):not(#btnEdit):not(#findBox) { display: none; }
+  body.viewmode #bar > :not(#btnView):not(#btnEdit):not(#btnDots):not(#findBox) { display: none; }
   body.viewmode .pdoc { user-select: none; -webkit-user-select: none; }
   body.viewmode .ph { cursor: pointer; }
   #btnEdit { background: #e8f0fe; border-color: #4a90d9;
@@ -293,7 +304,6 @@
     }
     #docTitle { width: 120px; }
     #color { width: 40px; height: 34px; }
-    #findText { width: 110px; }
     #pagesWrap { margin: 10px auto 40px; }
   }
 
@@ -378,6 +388,169 @@
     background: #2f7d44; color: #fff; font: 13px system-ui; padding: 8px 16px; border-radius: 20px;
     opacity: 0; pointer-events: none; z-index: 210; transition: opacity .3s; }
   #saveInd.show { opacity: 1; }
+
+  /* КНОПКА «+»: круглая, как в Samsung Notes */
+  #btnMediaPlus {
+    width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    font-size: 19px; line-height: 1; font-weight: 400;
+    display: inline-flex; align-items: center; justify-content: center;
+    justify-self: center;
+  }
+  @media (max-width: 830px) { #btnMediaPlus { width: 36px; height: 36px; font-size: 23px; } }
+
+  /* КНОПКА «⋮»: три точки, как в Samsung Notes */
+  #btnDots {
+    width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    font-size: 19px; line-height: 1; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    letter-spacing: 0;
+    justify-self: center;
+  }
+  @media (max-width: 830px) { #btnDots { width: 36px; height: 36px; font-size: 23px; } }
+
+  /* МЕНЮ «⋮»: как окно из Samsung Notes (большие строки, пунктир, ряд иконок) */
+  #dotsPop {
+    position: fixed; z-index: 90; width: 300px;
+    background: #fdfdfd; border-radius: 22px; padding: 10px 0 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.06);
+    display: flex; flex-direction: column;
+  }
+  #dotsPop.hidden { display: none; }
+  .dp-item {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 62px; padding: 0 24px; cursor: pointer;
+    user-select: none; -webkit-user-select: none;
+  }
+  .dp-item:hover, .dp-item:active { background: #f2f2f2; }
+  .dp-label { font: 24px/1.2 system-ui; color: #111; }
+  .dp-row {
+    display: flex; align-items: center; justify-content: space-around;
+    padding: 10px 18px 2px; gap: 6px;
+  }
+  .dp-ico {
+    width: 46px; height: 46px; border: none; background: transparent; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  }
+  .dp-ico:hover, .dp-ico:active { background: #efefef; }
+  .dp-ico svg { width: 27px; height: 27px; display: block; }
+
+  /* ПОДМЕНЮ «Сохранить как» и «Поделиться»: по центру экрана */
+  #saveAsPop, #sharePop {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 120; width: 300px;
+    background: #fdfdfd; border-radius: 22px; padding: 10px 0 10px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.06);
+    display: flex; flex-direction: column;
+  }
+  #saveAsPop.hidden, #sharePop.hidden { display: none; }
+  .sa-title {
+    font: 700 15px system-ui; color: #444; text-align: center;
+    padding: 8px 16px 6px; letter-spacing: .2px;
+  }
+
+  /* СОРТИРОВЩИК СТРАНИЦ */
+  #sortModal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+  #sortModal.hidden { display: none; }
+  #sortList { max-height: 46vh; overflow: auto; margin: 4px 0 12px; }
+  .srow {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 2px; border-bottom: 1px solid #eee;
+  }
+  .srow:last-child { border-bottom: none; }
+  .srow .snum { flex: 1; font: 14px system-ui; color: #222; }
+  .srow button {
+    width: 32px; height: 30px; padding: 0; font-size: 15px;
+    border-radius: 6px; background: #fafafa; border: 1px solid #ccc; cursor: pointer;
+  }
+  .srow button.dis { opacity: .3; pointer-events: none; }
+  .srow .sthumbbox {
+    position: relative; width: 64px; height: 91px; overflow: hidden;
+    border: 1px solid #ddd; border-radius: 4px; background: #fff; flex: none;
+  }
+  #sortModal .mbox { width: min(430px, 92vw); }
+  .srow.dragging { opacity: .4; }
+  .srow.dragover { background: #eaf2fd; outline: 2px dashed #4a90d9; outline-offset: -2px; }
+  .cfav {
+    position: absolute; top: 6px; left: 6px; z-index: 3;
+    width: 28px; height: 28px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,.9); color: #c9c9c4;
+    font-size: 17px; line-height: 1; cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0,0,0,.25);
+  }
+  .cfav.on { color: #f5a623; }
+
+  /* ВСПЛЫВАЮЩЕЕ СООБЩЕНИЕ */
+  #toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    z-index: 200; background: #222; color: #fff; font: 13px system-ui;
+    padding: 9px 16px; border-radius: 20px; opacity: 0; pointer-events: none;
+    transition: opacity .25s; max-width: 86vw; text-align: center;
+  }
+  #toast.show { opacity: .95; }
+
+  /* МЕНЮ «МЕДИА»: точная копия окна Samsung Notes
+     (ширина 268 px, строки 58 px, иконки 25 px, текст 23 px, пунктирный разделитель) */
+  #mediaPop {
+    position: fixed; z-index: 80; width: 268px;
+    background: #fff; border-radius: 22px; padding: 7px 0 9px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.06);
+    display: flex; flex-direction: column;
+  }
+  #mediaPop.hidden { display: none; }
+  .mp-item {
+    display: flex; align-items: center; gap: 15px; height: 58px;
+    padding: 0 20px; cursor: pointer;
+    user-select: none; -webkit-user-select: none;
+  }
+  .mp-item:hover, .mp-item:active { background: #f4f4f4; }
+  .mp-ico { flex: none; width: 25px; height: 25px; }
+  .mp-ico svg { width: 25px; height: 25px; display: block; }
+  .mp-label { font: 23px/1.2 system-ui; color: #1a1a1a; }
+  .mp-divider { border-top: 2px dashed #d4d4d0; margin: 4px 16px; }
+
+  /* ОКНА: ЗАПИСЬ ГОЛОСА / РИСОВАНИЕ / СТИКЕРЫ */
+  #recModal, #drawModal, #stickerModal {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45);
+  }
+  #recModal.hidden, #drawModal.hidden, #stickerModal.hidden { display: none; }
+  #recModal .mbox, #stickerModal .mbox { text-align: center; }
+  #drawModal .mbox { width: min(700px, 94vw); }
+  #recTimer { font: 700 34px system-ui; margin: 4px 0 2px; letter-spacing: 1px; color: #222; }
+  .rec-pulse {
+    width: 54px; height: 54px; border-radius: 50%; margin: 2px auto 8px;
+    background: #e8564b; color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; animation: recpulse 1.2s ease-in-out infinite;
+  }
+  @keyframes recpulse { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.12); opacity: 1; } }
+  .draw-pal { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .dp { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+  .dp.on { outline: 3px solid #4a90d9; outline-offset: 1px; }
+  .draw-thick { display: flex; gap: 10px; margin-bottom: 12px; }
+  .dt { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #bbb; background: #fafafa;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .dt.on { border-color: #4a90d9; box-shadow: inset 0 0 0 2px rgba(74,144,217,.4); }
+  .dt i { display: block; border-radius: 50%; background: #222; }
+  #drawCanvas {
+    border: 1px solid #ccc; border-radius: 8px; background: #fff;
+    touch-action: none; cursor: crosshair;
+    width: min(640px, calc(94vw - 48px)); height: auto;
+    margin-bottom: 12px;
+  }
+  .stkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px;
+    max-height: 300px; overflow-y: auto; margin-bottom: 10px; }
+  .stk { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+    font-size: 28px; border-radius: 10px; cursor: pointer; background: #f6f6f4; border: none; padding: 0; }
+  .stk:hover, .stk:active { background: #ecebe7; }
+
+
+#envBar{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fff7e0;color:#5a4500;
+  border-top:1px solid #e8cf7a;padding:10px 12px 14px;font:13px/1.45 system-ui;display:flex;gap:8px;
+  box-shadow:0 -2px 8px rgba(0,0,0,.15);}
+#envBar button{flex:none;width:28px;height:28px;border-radius:50%;border:none;background:#00000014;
+  color:#5a4500;font-size:16px;cursor:pointer;align-self:flex-start;}
+
 </style>
 </head>
 <body>
@@ -446,30 +619,26 @@
   <button data-cmd="strikeThrough" title="Зачёркнутый"><s>З</s></button>
   <input type="color" id="color" value="#000000" title="Цвет текста">
   <button id="btnLink" title="Ссылка">🔗 Ссылка</button>
-  <button id="btnTable" title="Вставить таблицу">📊 Таблица</button>
   <button data-cmd="justifyLeft">слева</button>
   <button data-cmd="justifyCenter">центр</button>
   <button data-cmd="justifyRight">справа</button>
   <button data-cmd="undo" title="Отменить">↶</button>
   <button data-cmd="redo" title="Вернуть">↷</button>
-  <span id="findBox">
-    <input id="findText" placeholder="Найти…" title="Поиск по документу (Ctrl+F)">
-    <button id="btnFindPrev" title="Предыдущее совпадение (Shift+Enter)">↑</button>
-    <button id="btnFindNext" title="Следующее совпадение (Enter)">↓</button>
-    <span id="findCount"></span>
-    <button id="btnFindClear" title="Убрать подсветку (Esc)">✕</button>
-  </span>
   <button id="btnPage" title="Добавить страницу (Ctrl+Enter)">📄 Страница</button>
-  <button id="btnPhoto">📷 Фото</button>
-  <button id="btnVideo">🎬 Видео</button>
-  <button id="btnAudio">🎵 Звук</button>
-  <button id="btnFontAdd" title="Добавить свой шрифт (ttf, otf, woff, woff2)">🔤 Шрифт+</button>
-  <button id="btnFontDel" title="Удалить свой шрифт">🗑 Шрифт−</button>
-  <button id="btnPass" title="Пароль">🔒 Пароль</button>
+  <button id="btnMediaPlus" title="Добавить медиа">＋</button>
   <button id="btnSave">💾 Сохранить .fox</button>
   <button id="btnOpen">📂 Открыть .fox</button>
   <button id="btnView">👁 Просмотр</button>
   <button id="btnEdit">✏️ Редактировать</button>
+  <button id="btnDots" title="Ещё">⋮</button>
+</div>
+
+<div id="findBox" class="hidden">
+  <input id="findText" placeholder="Найти…" title="Поиск по документу (Ctrl+F)">
+  <button id="btnFindPrev" title="Предыдущее совпадение (Shift+Enter)">↑</button>
+  <button id="btnFindNext" title="Следующее совпадение (Enter)">↓</button>
+  <span id="findCount"></span>
+  <button id="btnFindClear" title="Закрыть поиск (Esc)">✕</button>
 </div>
 
 <div id="pagesWrap">
@@ -503,10 +672,11 @@
 <!-- Окно удаления шрифтов -->
 <div id="fontModal" class="hidden">
   <div class="fbox">
-    <h3>🗑 Удалить шрифты</h3>
-    <p class="fnote">Отметьте галочками шрифты, которые нужно удалить. Из текста будут убраны все их следы.</p>
+    <h3>🔤 Шрифты</h3>
+    <p class="fnote">«Добавить» — свой шрифт (ttf, otf, woff, woff2). Галочками отметьте шрифты для удаления — из текста будут убраны все их следы.</p>
     <div id="fontList" class="flist"></div>
     <div class="frow">
+      <button id="fontAddBtn">＋ Добавить</button>
       <button id="fontDelOk">Удалить выбранные</button>
       <button id="fontDelCancel">Отмена</button>
     </div>
@@ -533,6 +703,164 @@
 <input type="file" id="audioInput" accept="audio/*" multiple hidden>
 <input type="file" id="fontInput" accept=".ttf,.otf,.woff,.woff2" hidden>
 <input type="file" id="foxInput" accept=".fox,.zip" hidden>
+
+<input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+
+<!-- Меню «Медиа»: точная копия окна Samsung Notes (плюс PDF убран по просьбе) -->
+<div id="mediaPop" class="hidden">
+  <div class="mp-item" data-act="voice">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/></svg></span>
+    <span class="mp-label">Запись голоса</span>
+  </div>
+  <div class="mp-divider"></div>
+  <div class="mp-item" data-act="photo">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4.8 17l4.7-5 3.2 3.4 3-2.9 3.5 3.4"/></svg></span>
+    <span class="mp-label">Картинка</span>
+  </div>
+  <div class="mp-item" data-act="camera">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.8l1.2-2h3.6L15 6.8h3a2 2 0 0 1 2 2v8.4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
+    <span class="mp-label">Камера</span>
+  </div>
+  <div class="mp-item" data-act="video">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 11.8l5.5-3.1v8.6l-5.5-3.1"/></svg></span>
+    <span class="mp-label">Видео</span>
+  </div>
+  <div class="mp-item" data-act="audio">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 18.2V6.4l9-2.1v11.4"/><circle cx="7" cy="18.2" r="2.3"/><circle cx="16" cy="15.7" r="2.3"/></svg></span>
+    <span class="mp-label">Звуковой файл</span>
+  </div>
+  <div class="mp-item" data-act="draw">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.4 4.6a2.1 2.1 0 0 1 3 3L8 19.2 4 20z"/><path d="M14.6 6.4l3 3"/></svg></span>
+    <span class="mp-label">Рисунок</span>
+  </div>
+  <div class="mp-item" data-act="sticker">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M9 14.3a4.2 4.2 0 0 0 6 0"/><path d="M9.3 9.8h.01M14.7 9.8h.01" stroke-width="2.2"/></svg></span>
+    <span class="mp-label">Стикер</span>
+  </div>
+  <div class="mp-item" data-act="table">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9.8 9.5V19.5M15.2 9.5v10"/></svg></span>
+    <span class="mp-label">Таблица</span>
+  </div>
+  <div class="mp-item" data-act="fonts">
+    <span class="mp-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 19L11.4 4.5h1.2L18.8 19"/><path d="M7.9 13.2h8.2"/><path d="M20.8 19h-2.2M3.4 19h2.2"/></svg></span>
+    <span class="mp-label">Шрифты</span>
+  </div>
+</div>
+
+<!-- Запись голоса -->
+<div id="recModal" class="hidden">
+  <div class="mbox">
+    <h3>🎙 Запись голоса</h3>
+    <div class="rec-pulse">🎙</div>
+    <div id="recTimer">0:00</div>
+    <p class="mnote">Идёт запись. Нажмите «Остановить» — файл появится на странице, как обычный звук.</p>
+    <div class="mrow" style="justify-content:center;">
+      <button id="recStop">⏹ Остановить</button>
+      <button id="recCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Рисование -->
+<div id="drawModal" class="hidden">
+  <div class="mbox">
+    <h3>🖍 Рисунок</h3>
+    <div class="draw-pal">
+      <span class="dp on" data-c="#000000" style="background:#000000;"></span>
+      <span class="dp" data-c="#7a7a7a" style="background:#7a7a7a;"></span>
+      <span class="dp" data-c="#e23b3b" style="background:#e23b3b;"></span>
+      <span class="dp" data-c="#f5a623" style="background:#f5a623;"></span>
+      <span class="dp" data-c="#ffd400" style="background:#ffd400;"></span>
+      <span class="dp" data-c="#3faa5c" style="background:#3faa5c;"></span>
+      <span class="dp" data-c="#2f8fd9" style="background:#2f8fd9;"></span>
+      <span class="dp" data-c="#7b5cd6" style="background:#7b5cd6;"></span>
+      <span class="dp" data-c="#f27ab0" style="background:#f27ab0;"></span>
+      <span class="dp" data-c="#a05a2c" style="background:#a05a2c;"></span>
+      <span class="dp" data-c="#ffffff" style="background:#ffffff;"></span>
+    </div>
+    <div class="draw-thick">
+      <span class="dt" data-s="3"><i style="width:4px;height:4px;"></i></span>
+      <span class="dt on" data-s="6"><i style="width:8px;height:8px;"></i></span>
+      <span class="dt" data-s="12"><i style="width:13px;height:13px;"></i></span>
+      <span class="dt" data-s="20"><i style="width:19px;height:19px;"></i></span>
+    </div>
+    <canvas id="drawCanvas"></canvas>
+    <div class="mrow">
+      <button id="drawClear">Очистить</button>
+      <button id="drawCancel">Отмена</button>
+      <button id="drawOk">Вставить</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Меню «⋮»: как окно из Samsung Notes (лишние пункты и печать убраны по просьбе) -->
+<div id="dotsPop" class="hidden">
+  <div class="dp-item" data-act="search"><span class="dp-label">Поиск</span></div>
+  <div class="dp-item" data-act="sort"><span class="dp-label">Сортировщик страниц</span></div>
+  <div class="mp-divider"></div>
+  <div class="dp-item" data-act="full"><span class="dp-label">На весь экран</span></div>
+  <div class="dp-item" data-act="saveas"><span class="dp-label">Сохранить как</span></div>
+  <div class="mp-divider"></div>
+  <div class="dp-row">
+    <button class="dp-ico" id="dotsFav" title="В избранное">
+      <svg viewBox="0 0 24 24" stroke="#333" stroke-width="1.7" stroke-linejoin="round" fill="none"><path id="dotsFavPath" d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/></svg>
+    </button>
+    <button class="dp-ico" id="dotsPass" title="Пароль">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7"/><circle cx="12" cy="15.2" r="1.5"/></svg>
+    </button>
+    <button class="dp-ico" id="dotsShare" title="Поделиться">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.4 10.8l6.8-4M8.4 13.2l6.8 4"/></svg>
+    </button>
+    <button class="dp-ico" id="dotsDel" title="Удалить документ">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.8h5v1.7"/><path d="M6.5 6.5l.9 13h9.2l.9-13"/><path d="M10 10v6M14 10v6"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- Подменю «Сохранить как» -->
+<div id="saveAsPop" class="hidden">
+  <div class="sa-title">Сохранить как</div>
+  <div class="mp-item" data-act="fox"><span class="mp-label">.fox — архив</span></div>
+  <div class="mp-item" data-act="txt"><span class="mp-label">.txt — только текст</span></div>
+  <div class="mp-item" data-act="png"><span class="mp-label">.png — картинка</span></div>
+  <div class="mp-item" data-act="jpg"><span class="mp-label">.jpg — картинка</span></div>
+</div>
+
+<!-- Подменю «Поделиться» -->
+<div id="sharePop" class="hidden">
+  <div class="sa-title">Поделиться как</div>
+  <div class="mp-item" data-act="txt"><span class="mp-label">.txt — файл текста</span></div>
+  <div class="mp-item" data-act="fox"><span class="mp-label">.fox — файл-архив</span></div>
+  <div class="mp-item" data-act="img"><span class="mp-label">.jpg (картинка)</span></div>
+  <div class="mp-item" data-act="text"><span class="mp-label">Текст — как сообщение</span></div>
+</div>
+
+<!-- Сортировщик страниц -->
+<div id="sortModal" class="hidden">
+  <div class="mbox">
+    <h3>↕ Сортировщик страниц</h3>
+    <p class="mnote">Стрелки двигают страницу, крестик удаляет её (медиа при этом переезжает на предыдущий лист).</p>
+    <div id="sortList"></div>
+    <div class="mrow"><button id="sortClose">Готово</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Стикеры -->
+<div id="stickerModal" class="hidden">
+  <div class="mbox">
+    <h3>😊 Стикер</h3>
+    <p class="fnote">Выберите стикер — он встанет на страницу как картинка: можно тянуть, растягивать и поворачивать.</p>
+    <div id="stkGrid" class="stkgrid"></div>
+    <div class="mrow" style="justify-content:center;">
+      <button id="stickerCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+
 
 <script>
 'use strict';
@@ -1109,7 +1437,6 @@ function tblCheckInput() {
 }
 $('tblRows').addEventListener('input', tblCheckInput);
 $('tblCols').addEventListener('input', tblCheckInput);
-$('btnTable').addEventListener('click', openTableModal);
 $('tblOk').addEventListener('click', insertTable);
 $('tblCancel').addEventListener('click', closeTableModal);
 $('tblModal').addEventListener('pointerdown', e => {
@@ -1212,7 +1539,7 @@ findInput.addEventListener('keydown', e => {
     if (!findMarks.length) doFind(findInput.value.trim());
     else goToMatch(findIdx + (e.shiftKey ? -1 : 1));
   } else if (e.key === 'Escape') {
-    findInput.value = ''; lastFindQuery = ''; clearFind();
+    closeFind();
   }
 });
 $('btnFindNext').addEventListener('click', () => {
@@ -1223,10 +1550,31 @@ $('btnFindPrev').addEventListener('click', () => {
   if (!findMarks.length) doFind(findInput.value.trim());
   else goToMatch(findIdx - 1);
 });
-$('btnFindClear').addEventListener('click', () => {
+$('btnFindClear').addEventListener('click', closeFind);
+
+/* панель поиска: держится над экранной клавиатурой */
+function placeFindPanel() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  $('findBox').style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + 'px';
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', placeFindPanel);
+  visualViewport.addEventListener('scroll', placeFindPanel);
+}
+window.addEventListener('resize', placeFindPanel);
+
+function openFind() {
+  $('findBox').classList.remove('hidden');
+  placeFindPanel();
+  findInput.focus();
+  if (findInput.select) findInput.select();
+}
+function closeFind() {
+  $('findBox').classList.add('hidden');
   findInput.value = ''; lastFindQuery = ''; clearFind();
   const d = activeDoc(); if (d && !viewMode) d.focus();
-});
+}
 
 /* ---------- вспомогательное ---------- */
 const ext = n => (n.split('.').pop() || '').toLowerCase();
@@ -1802,28 +2150,54 @@ pagesWrap.addEventListener('pointermove', e => {
 
 /* ---------- перетаскивание (в т.ч. между страницами) ---------- */
 function startMove(name, m, wrap, e) {
-  const op = m.page || 0;
-  const p0 = pagePoint(e, op);
-  const ox = m.x, oy = m.y;
+  let pg = m.page || 0;
+  let last = pagePoint(e, pg);
+  const pgH = 1123, pgW = 794;
   const mv = ev => {
-    const p = pagePoint(ev, op);
-    const nx = ox + p.x - p0.x, ny = oy + p.y - p0.y;
-    // авто-переезд на соседнюю страницу, если вытащили за край
-    let np = op;
-    const pgH = 1123;
-    if (ny + m.h < 0 && op > 0) np = op - 1;
-    if (ny > pgH && op < sheets.length - 1) np = op + 1;
-    const cand = { name, x: nx, y: ny, w: m.w, h: m.h, angle: m.angle, page: np };
-    if (!collides(cand, name)) {
-      if (np !== op) {
-        m.page = np;
-        placeInPage(wrap, m);
+    const now = pagePoint(ev, pg);
+    const dx = now.x - last.x, dy = now.y - last.y;
+    last = now;
+    let nx = m.x + dx, ny = m.y + dy;
+    let np = pg;
+    // переезд на соседний лист, когда вытащили за его край
+    if (ny + m.h <= 0 && pg > 0) { np = pg - 1; ny += pgH; }
+    else if (ny >= pgH && pg < sheets.length - 1) { np = pg + 1; ny -= pgH; }
+    if (np !== pg) {
+      // на новом листе прижимаем к границам
+      nx = Math.max(0, Math.min(nx, Math.max(0, pgW - m.w)));
+      ny = Math.max(0, Math.min(ny, Math.max(0, pgH - m.h)));
+      let cand = { name, x: nx, y: ny, w: m.w, h: m.h, angle: m.angle, page: np };
+      if (collides(cand, name)) {
+        // ищем ближайшее свободное место рядом
+        let ok = false;
+        outer:
+        for (let sy = -120; sy <= 120; sy += 30)
+          for (let sx = -120; sx <= 120; sx += 30) {
+            if (!sx && !sy) continue;
+            const c2 = { name, x: nx + sx, y: ny + sy, w: m.w, h: m.h, angle: m.angle, page: np };
+            c2.x = Math.max(0, Math.min(c2.x, Math.max(0, pgW - m.w)));
+            c2.y = Math.max(0, Math.min(c2.y, Math.max(0, pgH - m.h)));
+            if (!collides(c2, name)) { nx = c2.x; ny = c2.y; ok = true; break outer; }
+          }
+        if (!ok) return; // на новом листе нет места — остаёмся на прежнем
       }
+      pg = np;
+      m.page = pg;
+      placeInPage(wrap, m);
+      last = pagePoint(ev, pg);
+    }
+    const fin = { name, x: nx, y: ny, w: m.w, h: m.h, angle: m.angle, page: pg };
+    if (!collides(fin, name)) {
       m.x = nx; m.y = ny;
       applyTransform(wrap, m);
     }
   };
   const up = () => {
+    // медиа не должно оставаться наполовину за краем листа
+    m.page = pg;
+    m.x = Math.max(0, Math.min(m.x, Math.max(0, pgW - m.w)));
+    m.y = Math.max(0, Math.min(m.y, Math.max(0, pgH - m.h)));
+    applyTransform(wrap, m);
     document.removeEventListener('pointermove', mv);
     document.removeEventListener('pointerup', up);
     document.removeEventListener('pointercancel', up);
@@ -1951,21 +2325,274 @@ function startRotate(name, m, wrap, e) {
   document.addEventListener('pointercancel', up);
 }
 
-/* ---------- добавление фото, видео и звука ---------- */
-$('btnPhoto').addEventListener('click', () => $('photoInput').click());
+/* ---------- МЕНЮ «+» (как в Samsung Notes) ---------- */
+const mediaPop = $('mediaPop');
+
+let popOpenedAt = 0;
+function openMediaPop() {
+  mediaPop.classList.remove('hidden');
+  popOpenedAt = Date.now();
+  const r = $('btnMediaPlus').getBoundingClientRect();
+  const w = mediaPop.offsetWidth || 268;
+  let left = Math.min(r.left, window.innerWidth - w - 8);
+  if (left < 8) left = 8;
+  mediaPop.style.left = left + 'px';
+  const h = mediaPop.offsetHeight;
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  mediaPop.style.top = top + 'px';
+}
+function closeMediaPop(force) {
+  // без force игнорируем закрытие в первые 700 мс после открытия:
+  // так «схлопывание» клавиатуры (resize/scroll) больше не гасит окно
+  if (!force && popOpenedAt && Date.now() - popOpenedAt < 700) return;
+  mediaPop.classList.add('hidden');
+  popOpenedAt = 0;
+}
+
+$('btnMediaPlus').addEventListener('click', () => {
+  const ae = document.activeElement;              // убираем клавиатуру на телефоне
+  if (ae && ae !== document.body && ae.blur) ae.blur();
+  if (mediaPop.classList.contains('hidden')) openMediaPop(); else closeMediaPop(true);
+});
+window.addEventListener('resize', () => closeMediaPop(false));
+window.addEventListener('scroll', () => closeMediaPop(false), { passive: true });
+document.addEventListener('pointerdown', e => {
+  if (mediaPop.classList.contains('hidden')) return;
+  if (mediaPop.contains(e.target) || $('btnMediaPlus').contains(e.target)) return;
+  closeMediaPop(true);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !mediaPop.classList.contains('hidden')) closeMediaPop(true);
+});
+
+mediaPop.addEventListener('click', e => {
+  const it = e.target.closest('.mp-item');
+  if (!it) return;
+  closeMediaPop(true);
+  const act = it.dataset.act;
+  if (act === 'photo') $('photoInput').click();
+  else if (act === 'camera') $('cameraInput').click();
+  else if (act === 'audio') $('audioInput').click();
+  else if (act === 'video') $('videoInput').click();
+  else if (act === 'table') openTableModal();
+  else if (act === 'fonts') openFontModal();
+  else if (act === 'voice') startVoiceRecording();
+  else if (act === 'draw') openDrawModal();
+  else if (act === 'sticker') openStickerModal();
+});
+
 $('photoInput').addEventListener('change', e => {
   for (const f of e.target.files) addPhoto(f);
   e.target.value = '';
 });
-$('btnVideo').addEventListener('click', () => $('videoInput').click());
+$('cameraInput').addEventListener('change', e => {
+  for (const f of e.target.files) addPhoto(f);
+  e.target.value = '';
+});
 $('videoInput').addEventListener('change', e => {
   for (const f of e.target.files) addVideo(f);
   e.target.value = '';
 });
-$('btnAudio').addEventListener('click', () => $('audioInput').click());
 $('audioInput').addEventListener('change', e => {
   for (const f of e.target.files) addAudio(f);
   e.target.value = '';
+});
+
+/* ---------- ЗАПИСЬ ГОЛОСА (микрофон) ---------- */
+let mediaRec = null, recChunks = [], recTick = null, recStart = 0, recCancelled = false;
+
+function recTimeStr(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+let lastMicErr = '';
+
+async function startVoiceRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    showToast('Запись не поддерживается этим браузером');
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    lastMicErr = (err && err.name ? err.name : 'ошибка');
+    showToast('Не удалось начать запись');
+    return;
+  }
+  recCancelled = false;
+  recChunks = [];
+  let mime = '';
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const t of types) { try { if (MediaRecorder.isTypeSupported(t)) { mime = t; break; } } catch (err) {} }
+  try {
+    mediaRec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  } catch (err) {
+    stream.getTracks().forEach(t => t.stop());
+    showToast('Запись не поддерживается этим браузером');
+    return;
+  }
+  mediaRec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  mediaRec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop());
+    clearInterval(recTick);
+    $('recModal').classList.add('hidden');
+    const dur = Math.max(1, Math.round((Date.now() - recStart) / 1000));
+    if (!recCancelled && recChunks.length) {
+      const type = (mediaRec.mimeType || mime || 'audio/webm').split(';')[0];
+      const ext = type.indexOf('mp4') >= 0 ? 'm4a' : type.indexOf('ogg') >= 0 ? 'ogg' : type.indexOf('mpeg') >= 0 ? 'mp3' : 'webm';
+      const d = new Date();
+      const nm = 'Запись голоса ' + d.toLocaleDateString('ru-RU') + ' ' +
+        d.toTimeString().slice(0, 5).replace(':', '-') + ' (' + dur + ' сек).' + ext;
+      addAudio(new File(recChunks, nm, { type: type }));
+    }
+    mediaRec = null;
+  };
+  recStart = Date.now();
+  $('recTimer').textContent = '0:00';
+  $('recModal').classList.remove('hidden');
+  mediaRec.start();
+  recTick = setInterval(() => { $('recTimer').textContent = recTimeStr(Date.now() - recStart); }, 250);
+}
+
+$('recStop').addEventListener('click', () => {
+  if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
+});
+$('recCancel').addEventListener('click', () => {
+  recCancelled = true;
+  if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
+});
+
+/* ---------- РИСОВАНИЕ ---------- */
+const drawCanvas = $('drawCanvas');
+const dctx = drawCanvas.getContext('2d');
+let dColor = '#000000', dSize = 6, dDown = false, dLast = null, dDirty = false;
+const DRAW_W = 640, DRAW_H = 420;
+
+function openDrawModal() {
+  drawCanvas.width = DRAW_W * 2;
+  drawCanvas.height = DRAW_H * 2;
+  dctx.setTransform(2, 0, 0, 2, 0, 0);
+  dctx.fillStyle = '#fff';
+  dctx.fillRect(0, 0, DRAW_W, DRAW_H);
+  dDirty = false;
+  $('drawModal').classList.remove('hidden');
+}
+function closeDrawModal() {
+  $('drawModal').classList.add('hidden');
+  const d = activeDoc();
+  if (d) d.focus();
+}
+function dPos(e) {
+  const r = drawCanvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * DRAW_W / r.width, y: (e.clientY - r.top) * DRAW_H / r.height };
+}
+drawCanvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  try { drawCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+  dDown = true;
+  dLast = dPos(e);
+});
+drawCanvas.addEventListener('pointermove', e => {
+  if (!dDown) return;
+  const p = dPos(e);
+  dctx.strokeStyle = dColor;
+  dctx.lineWidth = dSize;
+  dctx.lineCap = 'round';
+  dctx.lineJoin = 'round';
+  dctx.beginPath();
+  dctx.moveTo(dLast.x, dLast.y);
+  dctx.lineTo(p.x, p.y);
+  dctx.stroke();
+  dLast = p;
+  dDirty = true;
+});
+window.addEventListener('pointerup', () => { dDown = false; });
+
+$('drawModal').addEventListener('click', e => {
+  const c = e.target.closest('.dp');
+  if (c) {
+    dColor = c.dataset.c;
+    [...$('drawModal').querySelectorAll('.dp')].forEach(x => x.classList.toggle('on', x === c));
+  }
+  const t = e.target.closest('.dt');
+  if (t) {
+    dSize = +t.dataset.s;
+    [...$('drawModal').querySelectorAll('.dt')].forEach(x => x.classList.toggle('on', x === t));
+  }
+});
+$('drawClear').addEventListener('click', () => {
+  dctx.fillStyle = '#fff';
+  dctx.fillRect(0, 0, DRAW_W, DRAW_H);
+  dDirty = false;
+});
+$('drawCancel').addEventListener('click', closeDrawModal);
+$('drawOk').addEventListener('click', () => {
+  if (!dDirty) { closeDrawModal(); return; }
+  drawCanvas.toBlob(bl => {
+    if (bl) {
+      const d = new Date();
+      addPhoto(new File([bl], 'Рисунок ' + d.toTimeString().slice(0, 5).replace(':', '-') + '.png', { type: 'image/png' }));
+    }
+    closeDrawModal();
+  }, 'image/png');
+});
+$('drawModal').addEventListener('pointerdown', e => {
+  if (e.target === $('drawModal')) closeDrawModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('drawModal').classList.contains('hidden')) closeDrawModal();
+});
+
+/* ---------- СТИКЕРЫ ---------- */
+const STICKERS = [
+  '😀','😄','😂','🥰','😍','😎','🤩','🥳','😴','😭','😡','🤔',
+  '👍','👎','👏','🙏','💪','❤️','🔥','⭐','🌈','☀️','🌙','⚡',
+  '🌸','🌻','🍀','🍎','🍌','🍕','🍩','☕','⚽','🎮','🎵','📚',
+  '✏️','✅','❌','💡','📌','🎁','🚀','🐱','🐶','🦊','🐻','🐧'
+];
+
+function openStickerModal() {
+  const g = $('stkGrid');
+  if (!g.childElementCount) {
+    STICKERS.forEach(s => {
+      const b = document.createElement('button');
+      b.className = 'stk';
+      b.type = 'button';
+      b.textContent = s;
+      b.addEventListener('click', () => insertSticker(s));
+      g.appendChild(b);
+    });
+  }
+  $('stickerModal').classList.remove('hidden');
+}
+function closeStickerModal() {
+  $('stickerModal').classList.add('hidden');
+  const d = activeDoc();
+  if (d) d.focus();
+}
+function insertSticker(emo) {
+  const cv = document.createElement('canvas');
+  cv.width = 320;
+  cv.height = 320;
+  const cx = cv.getContext('2d');
+  cx.font = '240px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillText(emo, 160, 178);
+  cv.toBlob(bl => {
+    if (bl) addPhoto(new File([bl], 'Sticker.png', { type: 'image/png' }));
+  }, 'image/png');
+  closeStickerModal();
+}
+$('stickerCancel').addEventListener('click', closeStickerModal);
+$('stickerModal').addEventListener('pointerdown', e => {
+  if (e.target === $('stickerModal')) closeStickerModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('stickerModal').classList.contains('hidden')) closeStickerModal();
 });
 
 function addPhoto(file, pos) {
@@ -2068,13 +2695,13 @@ async function registerFontData(file, bytes, meta) {
     document.fonts.add(face);
     customFonts.set(base.toLowerCase(), { family, file, mime, bytes, face });
     addFontOption(family);
+    if (!$('fontModal').classList.contains('hidden')) renderFontList();
     return true;
   } catch (err) {
     return false;
   }
 }
 
-$('btnFontAdd').addEventListener('click', () => $('fontInput').click());
 $('fontInput').addEventListener('change', e => {
   for (const f of e.target.files) addFontFile(f);
   e.target.value = '';
@@ -2100,6 +2727,7 @@ async function addFontFile(file) {
       mime: FONT_MIME[e_], bytes: new Uint8Array(buf), face
     });
     addFontOption(base);
+    if (!$('fontModal').classList.contains('hidden')) renderFontList();
     scheduleAutosave();
   } catch (err) {
     alert('Не удалось загрузить шрифт: ' + file.name);
@@ -2136,17 +2764,19 @@ function scrubFontFromDoc(family) {
 }
 
 /* ---------- окно удаления шрифтов (список с галочками) ---------- */
-$('btnFontDel').addEventListener('click', openFontModal);
 
-function openFontModal() {
+function renderFontList() {
+  // перерисовать список шрифтов в открытом окне (вызывается и после добавления)
   const names = [...customFonts.values()].map(f => f.family);
-  if (!names.length) {
-    alert('Свои шрифты пока не добавлены.');
-    return;
-  }
   const list = $('fontList');
   list.innerHTML = '';
-  names.sort((a, b) => a.localeCompare(b, 'ru')).forEach(fam => {
+  if (!names.length) {
+    const hint = document.createElement('div');
+    hint.className = 'fnote';
+    hint.style.margin = '2px';
+    hint.textContent = 'Свои шрифты пока не добавлены — нажмите «＋ Добавить».';
+    list.append(hint);
+  } else names.sort((a, b) => a.localeCompare(b, 'ru')).forEach(fam => {
     const label = document.createElement('label');
     const cb = document.createElement('input');
     cb.type = 'checkbox';
@@ -2157,9 +2787,14 @@ function openFontModal() {
     label.append(cb, span);
     list.append(label);
   });
+}
+
+function openFontModal() {
+  renderFontList();
   $('fontModal').classList.remove('hidden');
 }
 
+$('fontAddBtn').addEventListener('click', () => $('fontInput').click());
 $('fontDelCancel').addEventListener('click', closeFontModal);
 $('fontModal').addEventListener('pointerdown', e => {
   if (e.target === $('fontModal')) closeFontModal();
@@ -2855,7 +3490,7 @@ const ZIP = (() => {
 let archivePassword = null;
 
 function passBtnState() {
-  const b = $('btnPass');
+  const b = $('dotsPass');
   b.classList.toggle('active', !!archivePassword);
   b.title = archivePassword
     ? 'Пароль задан — .fox сохраняются зашифрованными. Нажмите, чтобы изменить.'
@@ -2895,7 +3530,6 @@ function clearPassword() {
   closePassModal();
 }
 
-$('btnPass').addEventListener('click', openPassModal);
 $('passOk').addEventListener('click', applyPassword);
 $('passCancel').addEventListener('click', closePassModal);
 $('passClear').addEventListener('click', clearPassword);
@@ -2946,6 +3580,29 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 
+// шрифты, реально встречающиеся в тексте страниц (в .fox идут только они)
+function fontsUsedInDoc() {
+  const html = pagesToHTML();
+  const used = new Set();
+  let m;
+  const rxCss = /font-family\s*:\s*([^;"'}]+)/gi;
+  while ((m = rxCss.exec(html))) {
+    m[1].split(',').forEach(part => {
+      const nm = part.trim().replace(/^['"]+|['"]+$/g, '').toLowerCase();
+      if (nm) used.add(nm);
+    });
+  }
+  const rxFace = /face\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  while ((m = rxFace.exec(html))) {
+    const v = (m[1] || m[2] || m[3] || '').trim().toLowerCase();
+    if (v) used.add(v);
+  }
+  const out = [];
+  for (const [, f] of customFonts)
+    if (used.has(f.family.toLowerCase())) out.push(f);
+  return out;
+}
+
 $('btnSave').addEventListener('click', saveFox);
 async function saveFox() {
   clearFind(); // подсветка поиска не должна попасть в файл
@@ -2969,7 +3626,7 @@ async function saveFox() {
   }
 
   // свои шрифты: сам файл в font/ + описание (.js) рядом
-  for (const [, f] of customFonts) {
+  for (const f of fontsUsedInDoc()) {
     entries.push({ name: 'font/' + f.file, data: f.bytes });
     const js = '// Шрифт: ' + f.family + '\n' +
       '// Использовать: font-family: \'' + f.family + '\'\n' +
@@ -2981,9 +3638,808 @@ async function saveFox() {
   }
 
   // Если пароль задан — весь архив шифруется ZipCrypto
-  const zip = await ZIP.encode(entries, archivePassword);
-  download(new Blob([zip], { type: 'application/octet-stream' }), docName + '.fox');
+  const res = await buildFoxBlob(entries);
+  download(res.blob, res.name);
   autosave();
+}
+
+async function buildFoxBlob(entries) {
+  const zip = await ZIP.encode(entries, archivePassword);
+  return { blob: new Blob([zip], { type: 'application/octet-stream' }), name: docName + '.fox' };
+}
+
+
+/* ============================================================
+   МЕНЮ «⋮» (как в Samsung Notes): поиск, сортировщик страниц,
+   полный экран, сохранить как (.fox/.txt/.png/.jpg), избранное,
+   пароль, поделиться (.txt/.fox/.jpg), удалить документ
+   ============================================================ */
+const dotsPop = $('dotsPop'), saveAsPop = $('saveAsPop'), sharePop = $('sharePop');
+
+let dotsOpenedAt = 0;
+function showToast(msg, dur) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), dur || 3500);
+}
+function openDotsPop() {
+  dotsPop.classList.remove('hidden');
+  dotsOpenedAt = Date.now();
+  warmShare();
+  if (curDocId) {
+    idbGet(curDocId).then(r => { if (r) refreshFavUI(!!r.fav); }).catch(() => {});
+  } else {
+    refreshFavUI(false);
+  }
+  const r = $('btnDots').getBoundingClientRect();
+  const w = dotsPop.offsetWidth || 300;
+  let left = r.right - w;
+  if (left < 8) left = 8;
+  if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+  dotsPop.style.left = left + 'px';
+  const h = dotsPop.offsetHeight;
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  dotsPop.style.top = top + 'px';
+}
+function closeDotsPop(force) {
+  // без force игнорируем закрытие первые 700 мс: не мешаем схлопыванию клавиатуры
+  if (!force && dotsOpenedAt && Date.now() - dotsOpenedAt < 700) return;
+  dotsPop.classList.add('hidden');
+  dotsOpenedAt = 0;
+}
+function closeCenterPops() {
+  saveAsPop.classList.add('hidden');
+  sharePop.classList.add('hidden');
+}
+$('btnDots').addEventListener('click', () => {
+  const ae = document.activeElement;              // убираем клавиатуру на телефоне
+  if (ae && ae !== document.body && ae.blur) ae.blur();
+  closeCenterPops();
+  try { warmShare(); } catch (e) {}   // файл готовится в фоне, пока пользователь выбирает
+  if (dotsPop.classList.contains('hidden')) openDotsPop(); else closeDotsPop(true);
+});
+window.addEventListener('resize', () => { closeDotsPop(false); closeCenterPops(); });
+window.addEventListener('scroll', () => { closeDotsPop(false); closeCenterPops(); }, { passive: true });
+document.addEventListener('pointerdown', e => {
+  if (!saveAsPop.classList.contains('hidden') && !saveAsPop.contains(e.target)) saveAsPop.classList.add('hidden');
+  if (!sharePop.classList.contains('hidden') && !sharePop.contains(e.target)) sharePop.classList.add('hidden');
+  if (dotsPop.classList.contains('hidden')) return;
+  if (dotsPop.contains(e.target) || $('btnDots').contains(e.target)) return;
+  closeDotsPop(true);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!saveAsPop.classList.contains('hidden') || !sharePop.classList.contains('hidden')) { closeCenterPops(); return; }
+  if (!dotsPop.classList.contains('hidden')) closeDotsPop(true);
+});
+
+dotsPop.addEventListener('click', e => {
+  const it = e.target.closest('.dp-item');
+  if (it) {
+    closeDotsPop(true);
+    const act = it.dataset.act;
+    if (act === 'search') openFind();
+    else if (act === 'sort') openSortModal();
+    else if (act === 'full') toggleFullscreen();
+    else if (act === 'saveas') saveAsPop.classList.remove('hidden');
+    return;
+  }
+  const b = e.target.closest('.dp-ico');
+  if (!b) return;
+  closeDotsPop(true);
+  if (b.id === 'dotsPass') openPassModal();
+  else if (b.id === 'dotsShare') {
+    sharePop.classList.remove('hidden');
+    try { warmShare(); } catch (e) {}
+    if (images.size) showToast('В документе есть фото/видео/звук — всё уместится только в .fox (.txt хранит лишь текст).', 5000);
+  }
+  else if (b.id === 'dotsFav') toggleFav();
+  else if (b.id === 'dotsDel') deleteCurrentDoc();
+});
+
+saveAsPop.addEventListener('click', e => {
+  const it = e.target.closest('.mp-item');
+  if (!it) return;
+  saveAsPop.classList.add('hidden');
+  const act = it.dataset.act;
+  if (act === 'fox') saveFox();
+  else if (act === 'txt') downloadTxt();
+  else if (act === 'png') downloadImage(false);
+  else if (act === 'jpg') downloadImage(true);
+});
+let shareFoxCache = null, shareImgCache = null;
+function warmShare() {
+  if (!shareFoxCache) shareFoxCache = buildCurrentFox().catch(() => null);
+  if (!shareImgCache) shareImgCache = buildImageBlob('jpeg').catch(() => null);
+}
+sharePop.addEventListener('click', async e => {
+  const it = e.target.closest('.mp-item');
+  if (!it) return;
+  sharePop.classList.add('hidden');
+  const act = it.dataset.act;
+  const foxC = shareFoxCache, imgC = shareImgCache;
+  shareFoxCache = null; shareImgCache = null;
+  try {
+    if (act === 'txt') {
+      const t = buildTxtBlob();
+      await shareFile({ blob: t.blob, name: t.name, txtCopy: t.text });
+    } else if (act === 'fox') {
+      await shareFile(foxC ? await foxC : await buildCurrentFox());
+    } else if (act === 'img') {
+      const r = imgC ? await imgC : await buildImageBlob('jpeg');
+      await shareFile(r);
+    } else if (act === 'text') {
+      const t = buildTxtBlob();
+      try { await navigator.share({ text: t.text, title: docName || t.name }); return; }
+      catch (e) {
+        if (e && e.name === 'AbortError') return;
+        shareErr(e);
+      }
+      try { await navigator.clipboard.writeText(t.text); showToast('Окно «Поделиться» не открылось. Текст скопирован — вставьте в чат.', 6000); return; }
+      catch (e) { throw new Error('и окно «Поделиться», и копирование не сработали'); }
+    }
+  } catch (err) {
+    showToast('Не получилось: ' + (err && err.message ? err.message : 'ошибка'));
+  }
+});
+
+/* ---------- на весь экран ---------- */
+function toggleFullscreen() {
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fsEl) {
+    try {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } catch (e) {}
+    return;
+  }
+  const el = document.documentElement;
+  const rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!rq) { showToast('Полноэкранный режим недоступен'); return; }
+  try {
+    const p = rq.call(el);
+    if (p && p.catch) p.catch(() => showToast('Полноэкранный режим недоступен'));
+  } catch (e) { showToast('Полноэкранный режим недоступен'); }
+}
+
+/* ---------- избранное (звёздочка) ---------- */
+function refreshFavUI(state) {
+  const p = $('dotsFavPath');
+  if (!p) return;
+  p.setAttribute('fill', state ? '#f6bf26' : 'none');
+}
+async function toggleFav() {
+  await saveCurrent();
+  if (!curDocId) { showToast('Сначала сохраните документ'); return; }
+  try {
+    const rec = await idbGet(curDocId);
+    if (!rec) { showToast('Документ ещё не в библиотеке'); return; }
+    rec.fav = !rec.fav;
+    await idbPut(rec);
+    curFav = !!rec.fav;
+    refreshFavUI(!!rec.fav);
+    showToast(rec.fav ? '\u2b50 В избранном' : 'Убрано из избранного');
+  } catch (e) { showToast('Не получилось изменить избранное'); }
+}
+
+/* ---------- удаление текущего документа ---------- */
+async function deleteCurrentDoc() {
+  if (!curDocId) { showToast('Этот черновик ещё не сохранён'); return; }
+  if (!confirm('Удалить документ? Действие необратимо.')) return;
+  try { await idbDel(curDocId); } catch (e) {}
+  curDocId = null;
+  curFav = false;
+  refreshFavUI(false);
+  newDoc();
+  showMenu();
+  showToast('Документ удалён');
+}
+
+/* ---------- сортировщик страниц ---------- */
+function openSortModal() {
+  renderSortList();
+  $('sortModal').classList.remove('hidden');
+}
+$('sortClose').addEventListener('click', () => { $('sortModal').classList.add('hidden'); scheduleAutosave(); });
+$('sortModal').addEventListener('pointerdown', e => { if (e.target === $('sortModal')) $('sortModal').classList.add('hidden'); });
+function renderSortList() {
+  const box = $('sortList');
+  box.innerHTML = '';
+  sheets.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    row.draggable = true;
+    row.dataset.i = i;
+    // живая миниатюра страницы
+    const thumb = document.createElement('div');
+    thumb.className = 'sthumb';
+    const holder = document.createElement('div');
+    holder.className = 'sthumbbox';
+    const c = s.el.cloneNode(true);
+    c.querySelectorAll('.pgap').forEach(x => x.remove());
+    c.style.cssText = 'position:absolute;left:0;top:0;margin:0;transform:scale(.0856);transform-origin:0 0;width:794px;';
+    holder.appendChild(c);
+    thumb.appendChild(holder);
+    const num = document.createElement('span');
+    num.className = 'snum';
+    num.textContent = 'Стр. ' + (i + 1);
+    const mk = txt => {
+      const b = document.createElement('button');
+      b.textContent = txt;
+      return b;
+    };
+    const up = mk('\u2191'), dn = mk('\u2193'), del = mk('\u2715');
+    up.title = 'Выше';
+    dn.title = 'Ниже';
+    del.title = 'Удалить страницу';
+    if (i === 0) { up.classList.add('dis'); del.classList.add('dis'); }
+    if (i === sheets.length - 1) dn.classList.add('dis');
+    up.addEventListener('click', () => { if (i > 0) { moveSheet(i, i - 1); renderSortList(); } });
+    dn.addEventListener('click', () => { if (i < sheets.length - 1) { moveSheet(i, i + 1); renderSortList(); } });
+    del.addEventListener('click', () => { if (i > 0) { removePage(i); renderSortList(); } });
+    row.append(thumb, num, up, dn, del);
+    box.append(row);
+  });
+  // перетаскивание мышью и пальцем
+  let dragI = null;
+  box.ondragstart = e => {
+    const r = e.target.closest('.srow');
+    if (!r) return;
+    dragI = +r.dataset.i;
+    r.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  };
+  box.ondragend = () => {
+    box.querySelectorAll('.srow').forEach(x => x.classList.remove('dragging', 'dragover'));
+    dragI = null;
+  };
+  box.ondragover = e => {
+    e.preventDefault();
+    const r = e.target.closest('.srow');
+    if (!r || dragI === null) return;
+    box.querySelectorAll('.srow').forEach(x => x.classList.toggle('dragover', x === r));
+  };
+  box.ondrop = e => {
+    e.preventDefault();
+    const r = e.target.closest('.srow');
+    if (!r || dragI === null) return;
+    const to = +r.dataset.i;
+    if (to !== dragI) { moveSheet(dragI, to); renderSortList(); }
+    dragI = null;
+  };
+}
+function moveSheet(from, to) {
+  if (from === to) return;
+  const arr = sheets.slice();
+  const it = arr.splice(from, 1)[0];
+  arr.splice(to, 0, it);
+  sheets = arr;
+  // медиа переезжает вместе со своей страницей
+  for (const [, m] of images) {
+    const pg = m.meta.page || 0;
+    let np = pg;
+    if (pg === from) np = to;
+    else if (from < to && pg > from && pg <= to) np = pg - 1;
+    else if (to < from && pg >= to && pg < from) np = pg + 1;
+    if (np !== pg) {
+      m.meta.page = np;
+      if (m.wrap && m.wrap.parentNode) sheets[np].layer.appendChild(m.wrap);
+    }
+  }
+  const hud = $('hud');
+  for (const s of sheets) {
+    pagesWrap.insertBefore(s.el, hud);
+    pagesWrap.insertBefore(s.gap, hud);
+  }
+  renumber();
+  scheduleAutosave();
+}
+
+/* ---------- избранное: флаг текущего документа, чтобы сохранение его не стирало ---------- */
+let curFav = false;
+
+/* ---------- сохранить как: .txt (обычный текст без спецэффектов) ---------- */
+function buildTxtBlob() {
+  const parts = sheets.map(s =>
+    (s.doc.innerText || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim());
+  const out = parts.join('\n\n');
+  return { blob: new Blob([out || ''], { type: 'text/plain;charset=utf-8' }), name: docName + '.txt', text: out || '' };
+}
+function downloadTxt() {
+  const r = buildTxtBlob();
+  download(r.blob, r.name);
+}
+
+/* ---------- сохранить как / поделиться: .fox ---------- */
+async function buildCurrentFox() {
+  clearFind();
+  docName = safeName($('docTitle').value);
+  $('docTitle').value = docName;
+  const entries = [];
+  entries.push({
+    name: 'txt/' + docName + '.txt',
+    data: new TextEncoder().encode(pagesToHTML())
+  });
+  for (const [name, item] of images) {
+    const kind = item.kind || 'img';
+    const dir = dirFor(kind);
+    entries.push({ name: dir + name, data: item.bytes });
+    const base = name.replace(/\.[^.]+$/, '');
+    const js = 'var MEDIA_META = ' + JSON.stringify({ kind, meta: item.meta }) + ';';
+    entries.push({ name: dir + base + '.js', data: new TextEncoder().encode(js) });
+  }
+  for (const f of fontsUsedInDoc()) {
+    entries.push({ name: 'font/' + f.file, data: f.bytes });
+    const js = 'var FONT_META = ' + JSON.stringify({ family: f.family, file: f.file, mime: f.mime }) + ';';
+    entries.push({ name: 'font/' + f.file.replace(/\.[^.]+$/, '') + '.js', data: new TextEncoder().encode(js) });
+  }
+  return await buildFoxBlob(entries);
+}
+
+/* ---------- сохранить как / поделиться: картинка (.png / .jpg) ----------
+   Всё вшито в сам файл, как и сборщик архива .fox — без внешних
+   библиотек. Страницы рисуются по одной маленьким SVG-кадром, затем
+   склеиваются в один холст. Если браузер не потянул точный рендер —
+   страница рисуется ещё раз без стилей, затем как чистый текст.
+   Если общий холст не по силам браузеру — страницы сохраняются
+   по отдельности. Так «не получилось» не бывает. */
+function blobToDataURL(b) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = rej;
+    fr.readAsDataURL(b);
+  });
+}
+let imgExporting = false;
+let lastImgErr = '';
+
+/* страница как текст: работает в любом браузере, даже без SVG-рендера */
+function textPageCanvas(sheet, PW, PH, scale) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(PW * scale);
+  c.height = Math.round(PH * scale);
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  const fs = Math.max(10, Math.round(16 * scale));
+  ctx.fillStyle = '#141414';
+  ctx.font = fs + 'px system-ui, sans-serif';
+  const lh = Math.round(fs * 1.45);
+  const pad = Math.round(46 * scale);
+  const maxW = c.width - pad * 2;
+  const lines = [];
+  const text = (sheet.doc.innerText || '').replace(/\r/g, '');
+  for (const raw of text.split('\n')) {
+    if (!raw.trim()) { lines.push(''); continue; }
+    let line = '';
+    for (const word of raw.split(/\s+/)) {
+      const t = line ? line + ' ' + word : word;
+      if (ctx.measureText(t).width <= maxW) line = t;
+      else { if (line) lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+  }
+  let y = pad;
+  for (const ln of lines) {
+    if (y + lh > c.height - pad) break;
+    if (ln) ctx.fillText(ln, pad, y + fs);
+    y += lh;
+  }
+  return c;
+}
+
+/* Определяем: блокирует ли браузер упаковку канваса с blob:-картинкой.
+   На файлах, открытых как content:// или file://, Chrome считает blob: чужим
+   источником и «заражает» канвас — тогда SVG грузим через data:-ссылку. */
+let svgViaData = null;
+async function blobUrlTaints() {
+  try {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#f00"/></svg>';
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const img = new Image();
+    await new Promise((res, rej) => {
+      img.onload = res; img.onerror = rej; img.src = url;
+      setTimeout(() => rej(new Error('таймаут')), 3000);
+    });
+    const c = document.createElement('canvas'); c.width = 4; c.height = 4;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    try { c.toDataURL(); } catch (e) { return true; }
+    let t = false;
+    await new Promise(r => {
+      const to = setTimeout(() => r(), 4000);
+      try { c.toBlob(() => { clearTimeout(to); r(); }, 'image/png'); }
+      catch (e) { t = true; clearTimeout(to); r(); }
+    });
+    return t;
+  } catch (e) { return false; }
+}
+
+/* все страницы документа -> канвасы (с каскадом запасных вариантов) */
+async function renderAllPages(css, PW, PH, idx, scale, transparent) {
+  const pages = [], fails = [];
+  for (let k = 0; k < idx.length; k++) {
+    const i = idx[k], num = i + 1;
+    let pc = null;
+    try { pc = await renderPageCanvas(sheets[i], css, PW, PH, scale, true, transparent); }
+    catch (e) { fails.push('стр. ' + num + ': ' + (e && e.message ? e.message : 'рендер')); }
+    if (!pc) { try { pc = await renderPageCanvas(sheets[i], css, PW, PH, scale, false, transparent); } catch (e2) { if (!fails.length) fails.push('стр. ' + num + ': ' + (e2 && e2.message ? e2.message : 'рендер')); } }
+    if (!pc) { try { pc = textPageCanvas(sheets[i], PW, PH, scale); } catch (e3) {} }
+    pages.push(pc || blankPageCanvas(PW, PH, scale, num, transparent));
+    await new Promise(r => setTimeout(r, 0));
+  }
+  return { pages, fails };
+}
+
+function parsePageRange(txt, n) {
+  if (txt == null) return null;
+  const s = String(txt).replace(/[\s\u00a0]/g, '').replace(/[\u2013\u2014]/g, '-');
+  if (!s) return null;
+  const m = /^(\d+)(?:-(\d+))?$/.exec(s);
+  if (!m) return 'формат';
+  const a = +m[1], b = m[2] ? +m[2] : a;
+  if (a < 1 || b < a || b > n) return 'диапазон';
+  const idx = [];
+  for (let p = a; p <= b; p++) idx.push(p - 1);
+  return idx;
+}
+
+async function buildImageBlob(type, pageIdx) {
+  const mime = (type === 'jpeg' || type === 'jpg') ? 'image/jpeg' : 'image/png';
+  const transparent = mime === 'image/png';
+  while (imgExporting) await new Promise(r => setTimeout(r, 250));
+  imgExporting = true;
+  busy(true);
+  try {
+    clearFind();
+    docName = safeName($('docTitle').value);
+    $('docTitle').value = docName;
+    if (!sheets.length) throw new Error('документ пустой — нечего сохранять');
+    const idx = (Array.isArray(pageIdx) && pageIdx.length) ? pageIdx.slice() : sheets.map((_, i) => i);
+    const PH = 1123, PW = 794, n = idx.length;
+    let scale = Math.min(1.6, Math.sqrt(24e6 / (PW * PH * n)), 8192 / PW, 12288 / (PH * n));
+    if (scale < 0.35) scale = 0.35;
+    scale = Math.round(scale * 100) / 100;
+    const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    let allFails = [];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (svgViaData === null) svgViaData = await blobUrlTaints();
+      const ext = mime === 'image/jpeg' ? '.jpg' : '.png';
+      const { pages, fails } = await renderAllPages(css, PW, PH, idx, scale, transparent);
+      allFails = fails;
+      const W = Math.round(PW * scale), H = Math.round(PH * scale);
+      let blob = await stitchToBlob(pages, W, H, mime);
+      if (!blob && mime === 'image/png') blob = await stitchToBlob(pages, W, H, 'image/jpeg');
+      if (blob) return { blob, name: docName + ext };
+      // общий холст не удался — сохраняем страницы по отдельности
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        let pb = await canvasToBlob(pages[i], mime);
+        if (!pb && mime === 'image/png') pb = await canvasToBlob(flattenWhite(pages[i]), 'image/jpeg');
+        if (pb) out.push({ blob: pb, name: docName + ' \u2014 стр. ' + (idx[i] + 1) + ext });
+        await new Promise(r => setTimeout(r, 350));
+      }
+      if (out.length === 1) return { blob: out[0].blob, name: out[0].name };
+      if (out.length) return { pages: out, note: 'Страницы не влезли в одну картинку — сохраняю по отдельности (' + out.length + ' шт.). Склеить можно в галерее или используйте формат .fox.' };
+      if (svgViaData === false) { svgViaData = true; allFails = ['канвас был заблокирован — повторяю обходным путём (data:)']; continue; }
+      break;
+    }
+    const seen = [];
+    for (const f of allFails) if (!seen.includes(f)) seen.push(f);
+    throw new Error((svgViaData ? 'не сработал и обходной путь: ' : '') + (seen.slice(0, 3).join('; ') || 'неизвестная причина'));
+  } catch (e) {
+    lastImgErr = e && e.message ? e.message : 'ошибка';
+    showToast('Не удалось собрать картинку: ' + lastImgErr);
+    return null;
+  } finally {
+    imgExporting = false;
+    busy(false);
+  }
+}
+
+/* склейка страниц в один холст -> файл. Возвращает null, если холст не по силам браузеру */
+async function stitchToBlob(pages, W, H, mime) {
+  let c = null;
+  try {
+    c = document.createElement('canvas');
+    c.width = W; c.height = H * pages.length;
+  } catch (e) { return null; }
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+  for (let i = 0; i < pages.length; i++) {
+    try { ctx.drawImage(pages[i], 0, i * H); } catch (e) { return null; }
+  }
+  return await canvasToBlob(c, mime);
+}
+
+/* одна страница -> SVG -> canvas */
+function flattenWhite(c) {
+  try {
+    const o = document.createElement('canvas');
+    o.width = c.width; o.height = c.height;
+    const x = o.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+    x.drawImage(c, 0, 0);
+    return o;
+  } catch (e) { return c; }
+}
+
+function videoFirstFrame(vid) {
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (!done) { done = true; res(v); } };
+    const to = setTimeout(() => fin(null), 4000);
+    const draw = v => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth || 640; c.height = v.videoHeight || 360;
+        const cx = c.getContext('2d');
+        if (!cx) return null;
+        cx.fillStyle = '#000'; cx.fillRect(0, 0, c.width, c.height);
+        cx.drawImage(v, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.85);
+      } catch (e) { return null; }
+    };
+    let poster = null;
+    try { poster = vid.getAttribute('poster'); } catch (e) {}
+    if (poster && /^data:/.test(poster)) { clearTimeout(to); fin(poster); return; }
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadeddata = () => { try { v.currentTime = 0.001; } catch (e) { const u = draw(v); clearTimeout(to); fin(u); } };
+    v.onseeked = () => { const u = draw(v); clearTimeout(to); fin(u); };
+    v.onerror = () => { clearTimeout(to); fin(null); };
+    try {
+      v.src = vid.currentSrc || vid.src || '';
+      if (!v.src) { clearTimeout(to); fin(null); return; }
+      v.load();
+    } catch (e) { clearTimeout(to); fin(null); }
+  });
+}
+
+async function renderPageCanvas(sheet, css, PW, PH, scale, withCss, transparent) {
+  const body = document.createElement('div');
+  body.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  const cl = sheet.el.cloneNode(true);
+  cl.style.cssText = 'position:relative;width:' + PW + 'px;height:' + PH +
+    'px;margin:0;transform:none;box-shadow:none;';
+  body.appendChild(cl);
+  // внутри SVG живут только data:-URL: картинки fetch'им и переводим
+  for (const img of [...body.querySelectorAll('img')]) {
+    const s = img.getAttribute('src') || '';
+    if (/^data:/.test(s)) continue;
+    try {
+      const b = await (await fetch(s)).blob();
+      img.src = await blobToDataURL(b);
+    } catch (err) { img.remove(); }
+  }
+  // видео: захватываем первый кадр и вставляем его в экспорт картинкой
+  const vids = [...body.querySelectorAll('video')];
+  for (const v of vids) {
+    try {
+      const poster = await videoFirstFrame(v);
+      if (poster) {
+        const im = document.createElement('img');
+        im.setAttribute('src', poster);
+        im.style.cssText = v.style.cssText || '';
+        if (!im.style.width) im.style.width = '100%';
+        if (!im.style.height) im.style.height = '100%';
+        if (v.parentNode) v.parentNode.insertBefore(im, v);
+      }
+    } catch (err) {}
+  }
+  // то, что браузер принципиально не рисует в SVG-картинке, вырезаем
+  body.querySelectorAll('video,audio,script,iframe,object,embed,canvas,input,select,textarea,button,link').forEach(el => el.remove());
+  body.querySelectorAll('.ph.vid, .ph.aud').forEach(w => {
+    if (!w.querySelector('img')) {
+      const ph = document.createElement('div');
+      ph.style.cssText = 'position:absolute;inset:0;background:#f2f2f2;border:1px solid #ddd;border-radius:10px;display:flex;align-items:center;justify-content:center;font:40px system-ui;color:#999;';
+      ph.textContent = w.classList.contains('vid') ? '\u25b6' : '\u266a';
+      w.appendChild(ph);
+    }
+  });
+  // blob:-фоны (обложки аудио) превращаем в data:-URL
+  for (const el of [...body.querySelectorAll('*')]) {
+    if (!el.style || !el.style.backgroundImage || el.style.backgroundImage.indexOf('blob:') < 0) continue;
+    const mt = /blob:[^)'"]+/.exec(el.style.backgroundImage);
+    if (!mt) continue;
+    try {
+      const b = await (await fetch(mt[0])).blob();
+      el.style.backgroundImage = 'url("' + await blobToDataURL(b) + '")';
+    } catch (err) { el.style.backgroundImage = 'none'; }
+  }
+  body.style.cssText = 'position:relative;width:' + PW + 'px;height:' + PH + 'px;margin:0;padding:0;';
+  let ser = new XMLSerializer().serializeToString(body)
+    // управляющие символы делают XML невалидным — убираем
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const safeCss = withCss ? css
+    .replace(/@import[^;]+;?/g, '')
+    .replace(/@font-face[^{}]*\{[^{}]*\}/g, '')
+    .replace(/\]\]>/g, '] ]>') : '';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' +
+    Math.round(PW * scale) + '" height="' + Math.round(PH * scale) + '">' +
+    (withCss ? '<style type="text/css"><![CDATA[' + safeCss + (transparent ? '.sheet{background:transparent!important}.pdoc{background:transparent!important}.player{background:transparent!important}' : '') + ']]></style>' : '') +
+    '<g transform="scale(' + scale + ')"><foreignObject x="0" y="0" width="' + PW +
+    '" height="' + PH + '">' + ser + '</foreignObject></g></svg>';
+  const url = svgViaData ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    : URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const pc = await new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = Math.round(PW * scale);
+          c.height = Math.round(PH * scale);
+          const ctx = c.getContext('2d');
+          if (!transparent) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          res(c);
+        } catch (err) { rej(err); }
+      };
+      img.onerror = () => rej(new Error('страница не отрисовалась'));
+      img.src = url;
+    });
+    return pc;
+  } finally { if (!svgViaData) URL.revokeObjectURL(url); }
+}
+
+function blankPageCanvas(PW, PH, scale, i, transparent) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(PW * scale); c.height = Math.round(PH * scale);
+  const ctx = c.getContext('2d');
+  if (!transparent) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+  ctx.strokeStyle = '#e4e4e4'; ctx.lineWidth = 1;
+  ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
+  ctx.fillStyle = '#b9b9b9';
+  ctx.font = Math.round(16 * scale) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('страница ' + (i + 1), c.width / 2, c.height / 2);
+  return c;
+}
+
+function canvasToBlob(c, mime) {
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (!done) { done = true; res(v); } };
+    const to = setTimeout(() => fin(null), 15000);
+    const go = m => {
+      try {
+        c.toBlob(b => {
+          if (b) { clearTimeout(to); fin(b); }
+          else if (m !== 'image/jpeg') go('image/jpeg');
+          else { clearTimeout(to); fin(null); }
+        }, m || 'image/png', 0.9);
+      } catch (e) { clearTimeout(to); fin(null); }
+    };
+    go(mime || 'image/png');
+  });
+}
+
+async function downloadImage(jpeg) {
+  const nAll = sheets.length;
+  if (!nAll) { showToast('Документ пустой — нечего сохранять'); return; }
+  let pageIdx = null;
+  const r = prompt('Какие страницы сохранить в картинку?\nНапример: 2-5 или просто 3\nПустое поле — все ' + nAll + ' страницы', '1-' + nAll);
+  if (r === null) return;
+  if (String(r).trim() !== '') {
+    pageIdx = parsePageRange(r, nAll);
+    if (typeof pageIdx === 'string') {
+      showToast(pageIdx === 'формат' ? 'Не понял диапазон — напишите так: 2-5' : 'В документе ' + nAll + ' стр. — диапазон выходит за пределы');
+      return;
+    }
+    if (!pageIdx || !pageIdx.length) return;
+  }
+  const res = await buildImageBlob(jpeg ? 'jpeg' : 'png', pageIdx);
+  if (!res) return;
+  if (res.blob) { download(res.blob, res.name); return; }
+  if (res.pages) {
+    showToast(res.note);
+    for (const p of res.pages) {
+      download(p.blob, p.name);
+      await new Promise(x => setTimeout(x, 450));
+    }
+  }
+}
+
+/* ---------- поделиться: системное окно «Поделиться» Android/Windows ----------
+   Браузер сам в мессенджер ничего положить не может — он может только
+   показать системное окно. Окно открывается, пока «живо» нажатие кнопки,
+   поэтому сборку файла мы делаем заранее, в фоне, а сам вызов — сразу
+   по клику. Если окно не открылось — файл скачивается, и вы отправляете
+   его из «Загрузок» обычным способом. */
+let lastShareErr = '';
+function shareErr(e) {
+  lastShareErr = (e && e.name ? e.name : 'ошибка') + (e && e.message ? ': ' + e.message : '');
+  return lastShareErr;
+}
+function canShareFiles(files) {
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files })); }
+  catch (e) { return false; }
+}
+async function tryShareFiles(files) {
+  const opts = { files };
+  if (docName) opts.title = docName;
+  try { await navigator.share(opts); return true; }
+  catch (e) {
+    if (e && e.name === 'AbortError') return 'abort';
+    shareErr(e); return false;
+  }
+}
+async function shareFile(pack) {
+  if (!pack) { showToast('Не удалось собрать файл.', 5000); return; }
+  if (Array.isArray(pack.pages) && pack.pages.length) {
+    const files = pack.pages.map(p => new File([p.blob], p.name, { type: p.blob.type || 'image/png' }));
+    if (canShareFiles(files)) {
+      const r = await tryShareFiles(files);
+      if (r) return;
+    }
+    showToast(pack.note || 'Страницы не влезли в одну картинку — сохраняю по отдельности.', 5000);
+    for (const p of pack.pages) { download(p.blob, p.name); await new Promise(x => setTimeout(x, 450)); }
+    return;
+  }
+  if (!pack.blob) { showToast('Нечего отправлять: файл пуст.', 5000); return; }
+  let note = '';
+  try {
+    // 1) отправка файла как есть: перебираем типы — часть мессенджеров
+    //    фильтрует text/plain и пропускает octet-stream («документ»), и наоборот
+    const isFox = /\.fox$/i.test(pack.name);
+    const types = isFox
+      ? ['application/zip', 'application/octet-stream']
+      : [pack.blob.type || 'text/plain', 'application/octet-stream'];
+    for (const tp of types) {
+      try {
+        const file = new File([pack.blob], pack.name, { type: tp });
+        if (canShareFiles([file])) {
+          const r = await tryShareFiles([file]);
+          if (r) return;
+        }
+      } catch (e) { if (e && e.name === 'AbortError') throw e; }
+    }
+    // 2) .fox: тот же архив под именем .zip — Chrome пропускает zip, а неизвестные расширения блокирует
+    if (/\.fox$/i.test(pack.name)) {
+      try {
+        const zf = new File([pack.blob], pack.name.replace(/\.fox$/i, '.fox.zip'), { type: 'application/zip' });
+        if (canShareFiles([zf])) {
+          const r2 = await tryShareFiles([zf]);
+          if (r2) { showToast('Отправил тот же архив под именем .zip — содержимое то же самое.', 5000); return; }
+        }
+      } catch (e) {}
+    }
+    // 3) .txt: отправка самого текста как сообщения
+    if (pack.txtCopy) {
+      try { await navigator.share({ text: pack.txtCopy, title: docName || pack.name }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; shareErr(e); }
+    }
+    note = lastShareErr ? ' (браузер ответил: ' + lastShareErr + ')' : '';
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    shareErr(e);
+    note = ' (браузер ответил: ' + lastShareErr + ')';
+  }
+  // 4) запасной план: скачать файл, текст — в буфер обмена
+  try { download(pack.blob, pack.name); } catch (e) {}
+  if (pack.txtCopy) { try { await navigator.clipboard.writeText(pack.txtCopy); } catch (e) {} }
+  showToast(pack.txtCopy
+    ? 'Окно «Поделиться» не открылось' + note + '. Файл сохранён в загрузки, текст скопирован — вставьте в чат.'
+    : 'Окно «Поделиться» не открылось' + note + '. Файл сохранён в загрузки — отправьте его оттуда.', 7000);
+}
+
+
+/* отправка картинки: одна — через системное окно, несколько — скачиванием по страницам */
+async function shareImageResult(r) {
+  if (!r) return;
+  if (r.blob) { await shareFile(r); return; }
+  if (r.pages) {
+    showToast(r.note);
+    for (const p of r.pages) {
+      download(p.blob, p.name);
+      await new Promise(x => setTimeout(x, 450));
+    }
+  }
 }
 
 $('btnOpen').addEventListener('click', () => $('foxInput').click());
@@ -3315,6 +4771,7 @@ async function saveCurrent() {
       prev: firstPageHTML().slice(0, 20000), // миниатюра первой страницы для карточки
       media, fonts
     };
+    if (typeof curFav === 'boolean') rec.fav = curFav; // избранное переживает автосохранение
     await idbPut(rec);
     flashSaved();
   } catch (e) { /* хранилище недоступно — просто пропускаем сохранение */ }
@@ -3406,6 +4863,22 @@ function makeCard(d) {
   if (!tdiv.textContent.trim() && !mediaCount) tdiv.innerHTML = '<div style="color:#aaa">Пустой документ</div>';
   prev.appendChild(tdiv);
   cover.appendChild(prev);
+  const fav = document.createElement('button');
+  fav.className = 'cfav' + (d.fav ? ' on' : '');
+  fav.title = d.fav ? 'Убрать из избранного' : 'В избранное';
+  fav.textContent = '\u2605';
+  fav.addEventListener('click', async e => {
+    e.stopPropagation();
+    d.fav = !d.fav; // второй клик снимает избранное
+    try {
+      const rec = await idbGet(d.id);
+      if (rec) { rec.fav = d.fav; await idbPut(rec); }
+    } catch (err) {}
+    fav.classList.toggle('on', !!d.fav);
+    fav.title = d.fav ? 'Убрать из избранного' : 'В избранное';
+    if (d.id === curDocId) { curFav = !!d.fav; refreshFavUI(!!d.fav); }
+  });
+  cover.appendChild(fav);
   const del = document.createElement('button');
   del.className = 'cdel';
   del.textContent = '✕';
@@ -3475,6 +4948,8 @@ async function openDocRec(id) {
     for (const s of sheets) s.layer.innerHTML = '';
     clearCustomFonts();
     curDocId = d.id;
+    curFav = !!d.fav;
+    refreshFavUI(curFav);
     docName = safeName(d.title);
     $('docTitle').value = docName;
     htmlToPages(d.html || '');
@@ -3502,6 +4977,8 @@ function newDoc() {
   for (const s of sheets) s.layer.innerHTML = '';
   clearCustomFonts();
   curDocId = newId();
+  curFav = false;
+  refreshFavUI(false);
   docName = 'Новый документ';
   $('docTitle').value = docName;
   htmlToPages('');
@@ -3549,19 +5026,46 @@ window.addEventListener('beforeunload', () => {
   if (!inEditor || !curDocId) return;
   try {
     clearFind();
-    localStorage.setItem('lemps_autosave', JSON.stringify({ title: docName, html: pagesToHTML(), imgs: [] }));
+    const imgs = [];
+    try {
+      for (const [name, it] of images)
+        imgs.push({ name, kind: it.kind || 'img', meta: it.meta, url: bytesToDataURL(it.bytes, name) });
+      for (const [, f] of customFonts)
+        imgs.push({ font: true, file: f.file, family: f.family, mime: f.mime, url: bytesToDataURL(f.bytes, f.file) });
+    } catch (e) {}
+    localStorage.setItem('lemps_autosave', JSON.stringify({ title: docName, html: pagesToHTML(), imgs }));
   } catch (e) {}
   saveCurrent();
 });
+
+
+/* ---------- проверка окружения при запуске ---------- */
+(function envCheck(){
+  const problems = [];
+  if (!window.isSecureContext) problems.push('страница открыта в небезопасном окружении — браузер блокирует микрофон и окно «Поделиться»');
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) problems.push('микрофон не поддерживается в этом окружении');
+  if (!navigator.share) problems.push('системное окно «Поделиться» не поддерживается');
+  if (!problems.length) return;
+  const bar = document.createElement('div');
+  bar.id = 'envBar';
+  const close = document.createElement('button');
+  close.textContent = '×';
+  close.title = 'Скрыть';
+  close.addEventListener('click', () => bar.remove());
+  const txt = document.createElement('div');
+  txt.innerHTML = '<b>Часть функций ограничена этим окружением:</b><br>' +
+    problems.map(p => '• ' + p).join('<br>') +
+    '<br><br><b>Как исправить:</b> сохраните файл в «Загрузки» и откройте его напрямую в Chrome (не через просмотр внутри мессенджера или другого приложения). Если окно разрешения на микрофон не появилось — нажмите значок замка в адресной строке → «Разрешения» → «Микрофон» → «Разрешить».';
+  bar.append(txt, close);
+  document.body.appendChild(bar);
+})();
 
 migrateLegacy().then(showMenu);
 
 // Ctrl+F — фокус в поле поиска
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-    e.preventDefault();
-    findInput.focus();
-    findInput.select();
+    e.preventDefault(); openFind();
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault(); saveFox();
